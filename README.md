@@ -65,7 +65,7 @@ What the suite verifies, and how it was measured, is documented in
 +-- testng-rerun.xml       # TestNG suite for failed test rerun
 +-- testng-ai-gate.xml     # AI proposal gate only (no server needed)
 +-- contract/openapi.yaml  # Versioned OpenAPI 3 contract of the sandbox
-+-- ai-proposals/          # Proposal JSON schema + replay fixture + human labels
++-- ai-proposals/          # Proposal JSON schema + replay fixtures + author-written expected decisions
 +-- scripts/run-suite.mjs  # One command: start sandbox, run suite, check leftovers, stop sandbox
 +-- src/                   # Java test source code
 +-- server/                # Node.js API server

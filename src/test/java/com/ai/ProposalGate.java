@@ -42,7 +42,15 @@ import java.util.stream.Collectors;
  *   <li>OPERATION_NOT_IN_SPEC: the path is not a path of contract/openapi.yaml</li>
  *   <li>METHOD_NOT_DEFINED: the path exists, the method does not</li>
  *   <li>STATUS_NOT_DOCUMENTED: the expected status is not a documented response of that operation</li>
- *   <li>REQUEST_BODY_VIOLATES_CONTRACT: the example request body breaks the operation's request schema</li>
+ *   <li>AUTH_INCONSISTENT: an operation that requires a bearer token is called without a valid one
+ *       (auth none / expired-token / wrong-key-token) but the proposal expects anything other than 401/403</li>
+ *   <li>PATH_PARAMS_INVALID: path parameters do not match the template variables exactly, or a value is
+ *       empty or contains a character that would change the URL ('/', '?', '#', '\\')</li>
+ *   <li>QUERY_PARAMETER_NOT_IN_SPEC: a query parameter the operation does not define</li>
+ *   <li>REQUEST_BODY_VIOLATES_CONTRACT: the request body is missing although required, present although the
+ *       operation takes none, or breaks the operation's request schema</li>
+ *   <li>REQUEST_VIOLATES_CONTRACT: any other validator ERROR for the reconstructed request (security
+ *       findings excluded, because missing or invalid credentials are handled by AUTH_INCONSISTENT)</li>
  * </ol>
  * Survivors are ACCEPTED_PENDING_REVIEW: a person still decides whether the intent is worth a test and
  * writes that test. The gate only removes proposals that cannot be correct for this contract.
@@ -154,36 +162,98 @@ public final class ProposalGate {
             return reject(id, title, operation, "STATUS_NOT_DOCUMENTED", "HTTP " + status + " is not a documented response of "
                     + operationDef.key() + " (" + operationDef.operationId() + "); documented: " + operationDef.documentedStatuses());
         }
-        JsonNode body = p.path("request").get("body");
-        if (body != null) {
-            List<String> bodyErrors = requestBodyErrors(operationDef, p.path("request"), body);
-            if (!bodyErrors.isEmpty()) {
-                return reject(id, title, operation, "REQUEST_BODY_VIOLATES_CONTRACT", operationDef.key() + ": " + String.join("; ", bodyErrors));
-            }
+        String auth = p.get("auth").asText();
+        if (operationDef.requiresAuth() && !"bearer".equals(auth) && !"401".equals(status) && !"403".equals(status)) {
+            return reject(id, title, operation, "AUTH_INCONSISTENT", operationDef.key() + " requires a bearer token; with auth "
+                    + safe(auth, 20) + " only 401/403 can be expected, not HTTP " + status);
+        }
+        JsonNode request = p.path("request");
+        String pathProblem = pathParamsProblem(operationDef, path, request.path("pathParams"));
+        if (pathProblem != null) {
+            return reject(id, title, operation, "PATH_PARAMS_INVALID", pathProblem);
+        }
+        Set<String> unknownQuery = new TreeSet<>();
+        request.path("query").fieldNames().forEachRemaining(unknownQuery::add);
+        unknownQuery.removeAll(operationDef.queryParameters());
+        if (!unknownQuery.isEmpty()) {
+            return reject(id, title, operation, "QUERY_PARAMETER_NOT_IN_SPEC", "query parameter(s) " + safe(unknownQuery.toString(), 60)
+                    + " not defined for " + operationDef.key() + "; defined: " + operationDef.queryParameters());
+        }
+        JsonNode body = request.get("body");
+        if (body == null && operationDef.requestBodyRequired()) {
+            return reject(id, title, operation, "REQUEST_BODY_VIOLATES_CONTRACT", operationDef.key() + " requires a request body; none given");
+        }
+        List<ValidationReport.Message> errors = requestErrors(operationDef, path, request, body, auth);
+        List<String> bodyErrors = messages(errors, true);
+        if (!bodyErrors.isEmpty()) {
+            return reject(id, title, operation, "REQUEST_BODY_VIOLATES_CONTRACT", operationDef.key() + ": " + String.join("; ", bodyErrors));
+        }
+        List<String> otherErrors = messages(errors, false);
+        if (!otherErrors.isEmpty()) {
+            return reject(id, title, operation, "REQUEST_VIOLATES_CONTRACT", operationDef.key() + ": " + String.join("; ", otherErrors));
         }
         return new Decision(id, title, operationDef.key(), "ACCEPTED_PENDING_REVIEW", "-",
                 "in contract " + spec.version() + " as " + operationDef.operationId() + " -> HTTP " + status + "; needs independent review",
                 gapNote(coverage, operationDef, status));
     }
 
-    private List<String> requestBodyErrors(SpecOperations.SpecOperation op, JsonNode request, JsonNode body) {
-        String concrete = op.pathTemplate();
+    /** Path parameters must name exactly the template variables, with non-empty values that keep the path intact. */
+    static String pathParamsProblem(SpecOperations.SpecOperation op, String proposalPath, JsonNode pathParams) {
+        Set<String> given = new TreeSet<>();
+        pathParams.fieldNames().forEachRemaining(given::add);
+        boolean templated = proposalPath.contains("{");
+        Set<String> expected = templated ? new TreeSet<>(op.pathVariables()) : new TreeSet<>();
+        if (!given.equals(expected)) {
+            return "path parameters " + safe(given.toString(), 40) + " do not match the variables " + expected + " of "
+                    + (templated ? op.pathTemplate() : "the concrete path " + safe(proposalPath, 40));
+        }
+        Iterator<Map.Entry<String, JsonNode>> it = pathParams.fields();
+        while (it.hasNext()) {
+            Map.Entry<String, JsonNode> e = it.next();
+            String v = e.getValue().asText();
+            if (v.trim().isEmpty() || v.matches(".*[/?#\\\\].*")) {
+                return "path parameter " + safe(e.getKey(), 20) + "=\"" + safe(v, 40)
+                        + "\" is empty or contains '/', '?', '#' or '\\' (it would not address " + op.pathTemplate() + ")";
+            }
+        }
+        return null;
+    }
+
+    /** Reconstructs the proposed request and validates it against the contract (all levels, ERROR only). */
+    private List<ValidationReport.Message> requestErrors(SpecOperations.SpecOperation op, String proposalPath, JsonNode request,
+                                                         JsonNode body, String auth) {
+        String concrete = proposalPath.contains("{") ? op.pathTemplate() : proposalPath;
         Iterator<Map.Entry<String, JsonNode>> params = request.path("pathParams").fields();
         while (params.hasNext()) {
             Map.Entry<String, JsonNode> e = params.next();
-            concrete = concrete.replace("{" + e.getKey() + "}", e.getValue().asText());
+            concrete = concrete.replace("{" + e.getKey() + "}", encode(e.getValue().asText()));
         }
-        concrete = concrete.replaceAll("\\{[^}]+}", "placeholder");
-        SimpleRequest.Builder builder = new SimpleRequest.Builder(Request.Method.valueOf(op.method()), concrete)
-                .withContentType("application/json")
-                .withBody(Json.write(body))
-                // Synthetic placeholder: the gate never holds or sends a real token.
-                .withAuthorization("Bearer gate.placeholder.token");
-        ValidationReport report = ContractFilter.validator().validateRequest(builder.build());
-        return report.getMessages().stream()
-                .filter(m -> m.getLevel() == ValidationReport.Level.ERROR && m.getKey().startsWith("validation.request.body"))
-                .map(m -> m.getMessage().replaceAll("\\s+", " ").trim())
+        SimpleRequest.Builder builder = new SimpleRequest.Builder(Request.Method.valueOf(op.method()), concrete);
+        Iterator<Map.Entry<String, JsonNode>> query = request.path("query").fields();
+        while (query.hasNext()) {
+            Map.Entry<String, JsonNode> e = query.next();
+            builder.withQueryParam(e.getKey(), e.getValue().asText());
+        }
+        if (body != null) {
+            builder.withContentType("application/json").withBody(Json.write(body));
+        }
+        if (!"none".equals(auth)) {
+            // Synthetic placeholder: the gate never holds or sends a real token.
+            builder.withAuthorization("Bearer gate.placeholder.token");
+        }
+        return ContractFilter.validator().validateRequest(builder.build()).getMessages().stream()
+                .filter(m -> m.getLevel() == ValidationReport.Level.ERROR && !m.getKey().startsWith("validation.request.security"))
                 .collect(Collectors.toList());
+    }
+
+    private static List<String> messages(List<ValidationReport.Message> errors, boolean body) {
+        return errors.stream().filter(m -> m.getKey().startsWith("validation.request.body") == body)
+                .map(m -> m.getKey() + ": " + m.getMessage().replaceAll("\\s+", " ").trim())
+                .collect(Collectors.toList());
+    }
+
+    private static String encode(String value) {
+        return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     private static String gapNote(JsonNode coverage, SpecOperations.SpecOperation op, String status) {
@@ -248,7 +318,7 @@ public final class ProposalGate {
         return clean.length() <= max ? clean : clean.substring(0, max - 3) + "...";
     }
 
-    public static void write(Result result, Path proposalsFile, Path dir) throws IOException {
+    public static void write(Result result, Path proposalsFile, Path dir, String reportName) throws IOException {
         Files.createDirectories(dir);
         ObjectNode report = Json.object();
         report.put("proposalsFile", proposalsFile.toString().replace('\\', '/'));
@@ -260,8 +330,8 @@ public final class ProposalGate {
             list.addObject().put("id", d.id).put("title", d.title).put("operation", d.operation).put("decision", d.decision)
                     .put("reason", d.reason).put("detail", d.detail).put("coverage", d.coverageGap);
         }
-        Files.write(dir.resolve("gate-report.json"), Json.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(report));
-        Files.write(dir.resolve("gate-report.md"), table(result).getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve(reportName + ".json"), Json.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(report));
+        Files.write(dir.resolve(reportName + ".md"), table(result).getBytes(StandardCharsets.UTF_8));
     }
 
     public static String table(Result result) {

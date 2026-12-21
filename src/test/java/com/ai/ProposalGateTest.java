@@ -21,24 +21,28 @@ import static org.testng.Assert.fail;
 
 /**
  * Offline checks of the AI proposal gate. No sandbox, no network, no model call: the proposals are the
- * checked-in replay fixture (hand-authored in this session) or, opt-in, a file given with -Dai.proposals.file.
+ * checked-in replay fixtures (hand-authored in this session) or, opt-in, a file given with -Dai.proposals.file.
+ * The expected decisions were written by the same author as the gate, so agreement shows the gate does what
+ * its author intended; it is not a measure of accuracy.
  */
 public class ProposalGateTest {
 
     private static final Path ROOT = Paths.get("").toAbsolutePath();
     private static final Path REPLAY = Paths.get("ai-proposals", "fixtures", "replay-2026-12-21.json");
-    private static final Path LABELS = Paths.get("ai-proposals", "fixtures", "expected-decisions.json");
+    private static final Path EXPECTED = Paths.get("ai-proposals", "fixtures", "expected-decisions.json");
+    private static final Path PROBES = Paths.get("ai-proposals", "fixtures", "review-probes-2026-12-21.json");
+    private static final Path PROBES_EXPECTED = Paths.get("ai-proposals", "fixtures", "review-probes-expected-decisions.json");
     private static final Path OUT = Paths.get("target", "ai-proposals");
     private static ProposalGate.Result replay;
 
     private static synchronized ProposalGate.Result replay() throws Exception {
         if (replay == null) {
-            replay = run(REPLAY);
+            replay = run(REPLAY, "gate-report");
         }
         return replay;
     }
 
-    private static ProposalGate.Result run(Path proposals) throws Exception {
+    private static ProposalGate.Result run(Path proposals, String reportName) throws Exception {
         JsonNode file = Json.MAPPER.readTree(proposals.toFile());
         String specVersion = file.path("inputs").path("specVersion").asText();
         if (!SpecOperations.shared().version().equals(specVersion)) {
@@ -46,7 +50,7 @@ public class ProposalGateTest {
         }
         ProposalGate gate = new ProposalGate(SpecOperations.shared(), Paths.get(ProposalGate.SCHEMA));
         ProposalGate.Result result = gate.evaluate(file, coverageReport(file.path("inputs").path("coverageReport").asText()));
-        ProposalGate.write(result, proposals, OUT);
+        ProposalGate.write(result, proposals, OUT, reportName);
         System.out.println("[ai-gate] " + proposals.toString().replace('\\', '/') + "\n" + ProposalGate.table(result));
         return result;
     }
@@ -60,22 +64,31 @@ public class ProposalGateTest {
         return Json.MAPPER.readTree(p.toFile());
     }
 
-    @Test
-    public void replayFixtureDecisionsMatchTheHumanLabels() throws Exception {
-        ProposalGate.Result result = replay();
+    private static void assertMatchesExpectedDecisions(ProposalGate.Result result, Path expectedFile) throws Exception {
         assertEquals(result.provenance.path("mode").asText(), "replay", "fixture must be labelled as replay");
-        JsonNode labels = Json.MAPPER.readTree(LABELS.toFile()).path("decisions");
+        JsonNode expected = Json.MAPPER.readTree(expectedFile.toFile()).path("decisions");
         List<String> mismatches = new ArrayList<>();
         for (ProposalGate.Decision d : result.decisions) {
-            JsonNode label = labels.path(d.id);
-            String expected = label.path("decision").asText("<unlabelled>") + "/" + label.path("reason").asText("-");
+            JsonNode label = expected.path(d.id);
+            String want = label.path("decision").asText("<no expected decision>") + "/" + label.path("reason").asText("-");
             String actual = d.decision + "/" + d.reason;
-            if (!expected.equals(actual)) {
-                mismatches.add(d.id + " expected " + expected + " but was " + actual + " (" + d.detail + ")");
+            if (!want.equals(actual)) {
+                mismatches.add(d.id + " expected " + want + " but was " + actual + " (" + d.detail + ")");
             }
         }
-        assertEquals(result.decisions.size(), labels.size(), "every proposal has a human label");
-        assertTrue(mismatches.isEmpty(), "Gate decisions differ from the human labels: " + mismatches);
+        assertEquals(result.decisions.size(), expected.size(), "every proposal has an author-written expected decision");
+        assertTrue(mismatches.isEmpty(), "Gate decisions differ from the author-written expected decisions: " + mismatches);
+    }
+
+    @Test
+    public void replayFixtureDecisionsMatchTheAuthorsExpectedDecisions() throws Exception {
+        assertMatchesExpectedDecisions(replay(), EXPECTED);
+    }
+
+    /** Proposals the first gate version wrongly accepted (independent review), plus accepted controls. */
+    @Test
+    public void reviewProbesMatchTheAuthorsExpectedDecisions() throws Exception {
+        assertMatchesExpectedDecisions(run(PROBES, "gate-report-review-probes"), PROBES_EXPECTED);
     }
 
     @Test
@@ -137,7 +150,7 @@ public class ProposalGateTest {
         if (file.isEmpty()) {
             throw new SkipException("opt-in: pass -Dai.proposals.file=<proposals.json> to gate an external proposals file");
         }
-        ProposalGate.Result result = run(Paths.get(file));
+        ProposalGate.Result result = run(Paths.get(file), "gate-report-external");
         assertTrue(result.decisions.size() > 0, "file contains proposals");
     }
 }

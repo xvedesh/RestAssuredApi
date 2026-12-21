@@ -1,0 +1,55 @@
+{
+  "note": "Author-written expected decisions for the review-probe fixture (written by the same session that wrote the gate). Agreement shows the gate behaves as its author intended; it is not an accuracy measurement.",
+  "fixture": "ai-proposals/fixtures/review-probes-2026-12-21.json",
+  "decisions": {
+    "P-101": {
+      "decision": "REJECTED",
+      "reason": "PATH_PARAMS_INVALID",
+      "why": "'/' in the id would address /accounts/A1/x, not /accounts/{id}"
+    },
+    "P-102": {
+      "decision": "REJECTED",
+      "reason": "PATH_PARAMS_INVALID",
+      "why": "empty id"
+    },
+    "P-103": {
+      "decision": "REJECTED",
+      "reason": "REQUEST_BODY_VIOLATES_CONTRACT",
+      "why": "balance must be a number"
+    },
+    "P-104": {
+      "decision": "REJECTED",
+      "reason": "PATH_PARAMS_INVALID",
+      "why": "the template variable is id, not accountId"
+    },
+    "P-105": {
+      "decision": "REJECTED",
+      "reason": "AUTH_INCONSISTENT",
+      "why": "no token on a protected operation can only give 401/403"
+    },
+    "P-106": {
+      "decision": "REJECTED",
+      "reason": "AUTH_INCONSISTENT",
+      "why": "an expired token can only give 401/403"
+    },
+    "P-107": {
+      "decision": "REJECTED",
+      "reason": "REQUEST_BODY_VIOLATES_CONTRACT",
+      "why": "requestBody is required"
+    },
+    "P-108": {
+      "decision": "REJECTED",
+      "reason": "QUERY_PARAMETER_NOT_IN_SPEC",
+      "why": "GET /clients defines only id"
+    },
+    "P-109": {
+      "decision": "ACCEPTED_PENDING_REVIEW"
+    },
+    "P-110": {
+      "decision": "ACCEPTED_PENDING_REVIEW"
+    },
+    "P-111": {
+      "decision": "ACCEPTED_PENDING_REVIEW"
+    }
+  }
+}

@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -30,6 +31,7 @@ import java.util.regex.Pattern;
 public final class SpecOperations {
 
     public static final String DEFAULT_SPEC = "contract/openapi.yaml";
+    private static final Pattern VARIABLE = Pattern.compile("\\{([^/}]+)}");
 
     private static volatile SpecOperations shared;
 
@@ -43,15 +45,26 @@ public final class SpecOperations {
         private final String operationId;
         private final Set<String> documentedStatuses;
         private final Set<String> queryParameters;
+        private final Set<String> pathVariables;
+        private final boolean requiresAuth;
+        private final boolean requestBodyRequired;
         private final Pattern pattern;
 
         SpecOperation(String method, String pathTemplate, String operationId, Set<String> documentedStatuses,
-                      Set<String> queryParameters) {
+                      Set<String> queryParameters, boolean requiresAuth, boolean requestBodyRequired) {
             this.method = method;
             this.pathTemplate = pathTemplate;
             this.operationId = operationId;
             this.documentedStatuses = Collections.unmodifiableSet(documentedStatuses);
             this.queryParameters = Collections.unmodifiableSet(queryParameters);
+            Set<String> vars = new LinkedHashSet<>();
+            Matcher m = VARIABLE.matcher(pathTemplate);
+            while (m.find()) {
+                vars.add(m.group(1));
+            }
+            this.pathVariables = Collections.unmodifiableSet(vars);
+            this.requiresAuth = requiresAuth;
+            this.requestBodyRequired = requestBodyRequired;
             this.pattern = Pattern.compile("^" + pathTemplate.replaceAll("\\{[^/}]+}", "[^/]+") + "/?$");
         }
 
@@ -64,6 +77,14 @@ public final class SpecOperations {
         public Set<String> documentedStatuses() { return documentedStatuses; }
 
         public Set<String> queryParameters() { return queryParameters; }
+
+        /** Variables of the path template, e.g. [id] for /accounts/{id}. */
+        public Set<String> pathVariables() { return pathVariables; }
+
+        /** True when the operation (or the global default) has a security requirement. */
+        public boolean requiresAuth() { return requiresAuth; }
+
+        public boolean requestBodyRequired() { return requestBodyRequired; }
 
         public String key() { return method + " " + pathTemplate; }
 
@@ -79,6 +100,7 @@ public final class SpecOperations {
         this.specPath = specPath;
         ParseOptions options = new ParseOptions();
         options.setResolve(true);
+        options.setResolveFully(true); // inline $ref parameters so their name/in are available
         SwaggerParseResult result = new OpenAPIV3Parser().readLocation(specPath.toAbsolutePath().toString(), null, options);
         if (result.getOpenAPI() == null || (result.getMessages() != null && !result.getMessages().isEmpty())) {
             throw new IllegalStateException("Invalid OpenAPI contract " + specPath + ": " + result.getMessages());
@@ -101,8 +123,12 @@ public final class SpecOperations {
                         query.add(p.getName());
                     }
                 }
+                List<?> security = op.getValue().getSecurity() != null ? op.getValue().getSecurity() : api.getSecurity();
+                boolean bodyRequired = op.getValue().getRequestBody() != null
+                        && Boolean.TRUE.equals(op.getValue().getRequestBody().getRequired());
                 ops.add(new SpecOperation(op.getKey().name(), entry.getKey(), op.getValue().getOperationId(),
-                        new TreeSet<>(op.getValue().getResponses().keySet()), query));
+                        new TreeSet<>(op.getValue().getResponses().keySet()), query,
+                        security != null && !security.isEmpty(), bodyRequired));
             }
         }
         this.operations = Collections.unmodifiableList(ops);

@@ -1,0 +1,305 @@
+{
+  "schemaVersion": "1.0",
+  "provenance": {
+    "mode": "replay",
+    "author": "Claude (coding agent), written in the 2026-12-21 session from an independent review's probe cases",
+    "model": null,
+    "createdAt": "2026-12-21",
+    "note": "Replay probe fixture, NOT output of a model call. Eight cases reproduce proposals the first version of the gate wrongly accepted (path params, auth, missing body, undefined query); three are accepted controls."
+  },
+  "inputs": {
+    "specPath": "contract/openapi.yaml",
+    "specVersion": "1.0.0",
+    "coverageReport": "docs/quality/artifacts/baseline/operation-coverage.json"
+  },
+  "proposals": [
+    {
+      "id": "P-101",
+      "title": "PUT an account through a path id that contains a slash",
+      "intent": "negative",
+      "operation": {
+        "method": "PUT",
+        "path": "/accounts/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate.",
+      "request": {
+        "pathParams": {
+          "id": "A1/x"
+        },
+        "body": {
+          "id": "A123456",
+          "clientId": "1",
+          "type": "Savings",
+          "balance": "100.00",
+          "currency": "USD",
+          "creationDate": "2026-12-21"
+        }
+      }
+    },
+    {
+      "id": "P-102",
+      "title": "PUT an account through an empty path id",
+      "intent": "negative",
+      "operation": {
+        "method": "PUT",
+        "path": "/accounts/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate.",
+      "request": {
+        "pathParams": {
+          "id": ""
+        },
+        "body": {
+          "id": "A123456",
+          "clientId": "1",
+          "type": "Savings",
+          "balance": "100.00",
+          "currency": "USD",
+          "creationDate": "2026-12-21"
+        }
+      }
+    },
+    {
+      "id": "P-103",
+      "title": "PUT an account with a string balance (control for the body check)",
+      "intent": "boundary",
+      "operation": {
+        "method": "PUT",
+        "path": "/accounts/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate.",
+      "request": {
+        "pathParams": {
+          "id": "A1"
+        },
+        "body": {
+          "id": "A123456",
+          "clientId": "1",
+          "type": "Savings",
+          "balance": "100.00",
+          "currency": "USD",
+          "creationDate": "2026-12-21"
+        }
+      }
+    },
+    {
+      "id": "P-104",
+      "title": "PUT an account with a path parameter the template does not name",
+      "intent": "negative",
+      "operation": {
+        "method": "PUT",
+        "path": "/accounts/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate.",
+      "request": {
+        "pathParams": {
+          "accountId": "A123456"
+        },
+        "body": {
+          "id": "A123456",
+          "clientId": "1",
+          "type": "Savings",
+          "balance": 100.0,
+          "currency": "USD",
+          "creationDate": "2026-12-21"
+        }
+      }
+    },
+    {
+      "id": "P-105",
+      "title": "List clients without a token and expect the list",
+      "intent": "security",
+      "operation": {
+        "method": "GET",
+        "path": "/clients"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "none",
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate."
+    },
+    {
+      "id": "P-106",
+      "title": "Read a portfolio with an expired token and expect it",
+      "intent": "security",
+      "operation": {
+        "method": "GET",
+        "path": "/portfolios/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "expired-token",
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate.",
+      "request": {
+        "pathParams": {
+          "id": "P123456"
+        }
+      }
+    },
+    {
+      "id": "P-107",
+      "title": "Create a client without sending a body",
+      "intent": "negative",
+      "operation": {
+        "method": "POST",
+        "path": "/clients"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "expected": {
+        "status": 201,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate."
+    },
+    {
+      "id": "P-108",
+      "title": "List clients with an undefined query parameter",
+      "intent": "negative",
+      "operation": {
+        "method": "GET",
+        "path": "/clients"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate.",
+      "request": {
+        "query": {
+          "drop": "table"
+        }
+      }
+    },
+    {
+      "id": "P-109",
+      "title": "List clients without a token is rejected with 403 (control)",
+      "intent": "security",
+      "operation": {
+        "method": "GET",
+        "path": "/clients"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "none",
+      "expected": {
+        "status": 403,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate."
+    },
+    {
+      "id": "P-110",
+      "title": "PUT a valid account replacement (control)",
+      "intent": "happy-path",
+      "operation": {
+        "method": "PUT",
+        "path": "/accounts/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate.",
+      "request": {
+        "pathParams": {
+          "id": "A123456"
+        },
+        "body": {
+          "id": "A123456",
+          "clientId": "1",
+          "type": "Savings",
+          "balance": 100.0,
+          "currency": "USD",
+          "creationDate": "2026-12-21"
+        }
+      }
+    },
+    {
+      "id": "P-111",
+      "title": "Create a client with a complete body (control)",
+      "intent": "happy-path",
+      "operation": {
+        "method": "POST",
+        "path": "/clients"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "expected": {
+        "status": 201,
+        "assertions": [
+          "status and body match the contract"
+        ]
+      },
+      "rationale": "Probe case from the independent review of the gate.",
+      "request": {
+        "body": {
+          "id": "CLI-probe",
+          "firstName": "Ada",
+          "lastName": "Probe",
+          "email": "ada.probe@example.test",
+          "phone": "555-0100",
+          "address": {
+            "street": "1 Test Way",
+            "city": "Testville",
+            "state": "NY",
+            "zipCode": "10001"
+          }
+        }
+      }
+    }
+  ]
+}
