@@ -2,12 +2,14 @@ package com.step_defs;
 
 import com.api.Http;
 import com.context.ScenarioContext;
+import com.contract.ContractFilter;
 import com.contract.SpecOperations;
 import com.data.TestData;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import org.testng.SkipException;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -26,6 +28,10 @@ public class ContractStepDefs {
 
     @When("I create an account whose balance is the string {string} through the contract filter")
     public void i_create_an_account_with_a_string_balance(String balance) {
+        if (!ContractFilter.enabled()) {
+            // Comparison runs switch the contract layer off; the self-check of that layer does not apply there.
+            throw new SkipException("contract validation is disabled (-Dcontract.validate=false); oracle self-check not applicable");
+        }
         ObjectNode account = TestData.account(TestData.newId("ACC"), "1");
         account.put("balance", balance);
         // The sandbox stores any JSON, so the request reaches the server; register cleanup first.
