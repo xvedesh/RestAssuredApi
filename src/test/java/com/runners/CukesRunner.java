@@ -14,7 +14,8 @@ import org.testng.annotations.DataProvider;
         features = "src/test/resources/features",
         glue = "com/step_defs",
         dryRun = false,
-        tags = "@ClientData"
+        // Baseline selected only "@ClientData". All features run now; narrow with -Dcucumber.filter.tags="@ClientData".
+        tags = "not @wip"
 )
 public class CukesRunner extends AbstractTestNGCucumberTests {
 

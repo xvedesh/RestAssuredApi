@@ -1,0 +1,21 @@
+# Baseline evidence (local, commit 79ef951, 2026-12-21). Synthetic data only.
+# Server: unmodified baseline server/ run out-of-tree with a preload that only redirects listen(3000) -> 3200.
+
+## 1. Documented command: ./mvnw clean test -Dtestng.suite.file=testng.xml -DbaseURI=http://localhost:3200  (Java 18.0.1.1, Maven 3.9.9)
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+exit code: 0
+
+## 2. HTTP requests actually sent by the 4 scenarios (from RestAssured log().all(); uuid masked)
+      1 DELETE /clients/{uuid}
+      3 GET /clients/{uuid}
+      1 PATCH /clients/{uuid}
+      4 POST /auth/login
+      1 POST /clients
+      1 PUT /clients/{uuid}
+=> rows 'account', 'portfolio', 'transaction' sent only POST /auth/login; their 5 CRUD steps call empty methods.
+
+## 3. Build-gate probe: same command against a port with no server (-DbaseURI=http://localhost:3209)
+[ERROR] Tests run: 4, Failures: 4, Errors: 0, Skipped: 0, Time elapsed: 4.965 s <<< FAILURE! - in TestSuite
+[INFO] BUILD SUCCESS
+exit code: 0   <- surefire testFailureIgnore=true: failing tests never fail the build

@@ -1,14 +1,40 @@
 // CommonJS syntax for importing modules
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
 const jsonServer = require('json-server');
 const jwt = require('jsonwebtoken');
 
-const server = jsonServer.create();
-const router = jsonServer.router('clients.json'); // Adjust the path to your JSON file as necessary
-const middlewares = jsonServer.defaults();
+// ---------------------------------------------------------------------------
+// Runtime configuration (all optional; defaults preserve the original behavior)
+//   PORT        listen port                                   (default 3000)
+//   DB_MODE     "file"   -> read/write ./clients.json in place (default, legacy)
+//               "memory" -> load clients.json once, keep all writes in memory,
+//                           so test runs never mutate the checked-in seed file
+//   JWT_SECRET  HMAC key used to sign/verify mock tokens      (default: the original demo key)
+//
+// Test-only switch (never set by the normal suite): SANDBOX_FAULT=<fault>[,...] injects a server defect
+// for regression proofs - see test-faults.js.
+// ---------------------------------------------------------------------------
+const PORT = Number(process.env.PORT || 3000);
+const DB_MODE = (process.env.DB_MODE || 'file').toLowerCase();
+const SEED_FILE = path.join(__dirname, 'clients.json');
 
-// Secret key for JWT signing and encryption
-const SECRET_KEY = '36bc4058ddcb5b7d71a2c9a1700bc1f467910e032c3891143eb0ae489f3c0289';
+if (!['file', 'memory'].includes(DB_MODE)) {
+  console.error(`Unsupported DB_MODE "${DB_MODE}" (expected "file" or "memory")`);
+  process.exit(2);
+}
+
+const server = jsonServer.create();
+const router = DB_MODE === 'memory'
+  ? jsonServer.router(JSON.parse(fs.readFileSync(SEED_FILE, 'utf8')))
+  : jsonServer.router('clients.json'); // legacy: file next to the working directory, written in place
+const middlewares = jsonServer.defaults();
+const testFaults = process.env.SANDBOX_FAULT ? require('./test-faults') : null;
+const activeFaults = testFaults ? testFaults.parse(process.env.SANDBOX_FAULT) : new Set();
+
+// Secret key for JWT signing and encryption (sandbox-only demo key; override with JWT_SECRET)
+const SECRET_KEY = process.env.JWT_SECRET || '36bc4058ddcb5b7d71a2c9a1700bc1f467910e032c3891143eb0ae489f3c0289';
 
 // Create a token from a payload
 function createToken(payload) {
@@ -42,7 +68,7 @@ const users = [
   { id: 2, username: 'user2', password: 'password2' },
   // Add more mock users as needed
 ];
-  
+
 // Helper function to simulate user validation
 function validateCredentials(username, password) {
   // In a real application, you'd hash the password and check against the database.
@@ -50,7 +76,7 @@ function validateCredentials(username, password) {
   const user = users.find(u => u.username === username && u.password === password);
   return user;
 }
-  
+
 // Login route
 server.post('/auth/login', (req, res) => {
   const { username, password } = req.body;
@@ -65,6 +91,10 @@ server.post('/auth/login', (req, res) => {
   }
 });
 
+if (testFaults) {
+  testFaults.installBeforeAuth(server, router, SECRET_KEY, activeFaults);
+}
+
 // Protect routes
 server.use((req, res, next) => {
   if (req.path !== '/auth/login' && !isAuthenticated(req)) {
@@ -74,10 +104,31 @@ server.use((req, res, next) => {
   }
 });
 
+if (testFaults) {
+  testFaults.installBeforeRouter(server, router, activeFaults);
+}
+
+// Duplicate ids: json-server throws "Insert failed, duplicate id" inside its router and its own error
+// handler answers HTTP 500 with the raw stack trace (leaking local file paths). Reject the documented
+// conflict before the router instead: 409 {"message":"Duplicate id"}. Uses the same id comparison as
+// json-server (lodash-id getById compares ids as strings).
+server.post('/:resource', (req, res, next) => {
+  const collection = router.db.get(req.params.resource);
+  const id = req.body ? req.body.id : undefined;
+  if (id !== undefined && id !== null && Array.isArray(collection.value()) && collection.getById(id).value()) {
+    res.status(409).jsonp({ message: 'Duplicate id' });
+    return;
+  }
+  next();
+});
+
 server.use(router);
 
-const httpServer = server.listen(3000, () => {
-  console.log('JSON Server is running with mock authentication');
+const httpServer = server.listen(PORT, () => {
+  console.log(`JSON Server is running with mock authentication on port ${PORT} (DB_MODE=${DB_MODE})`);
+  if (activeFaults.size) {
+    console.log(`TEST-ONLY SANDBOX_FAULT active: ${[...activeFaults].join(', ')}`);
+  }
 });
 
 process.on('SIGTERM', () => {

@@ -1,7 +1,8 @@
 package com.api;
 
+import com.context.ScenarioContext;
 import com.pojo.Client;
-import io.restassured.response.Response;
+import com.utils.Json;
 import org.json.*;
 import com.github.javafaker.Faker;
 import com.interfaces.PayLoadValidator;
@@ -9,82 +10,60 @@ import org.testng.Assert;
 
 import java.util.*;
 
-import static io.restassured.RestAssured.given;
-
 public class ClientAPI extends BaseTest implements PayLoadValidator {
-    private static final ThreadLocal<Faker> faker = ThreadLocal.withInitial(Faker::new);
     private static final ThreadLocal<Client> client = ThreadLocal.withInitial(Client::new);
     private static final ThreadLocal<Client.Address> address = ThreadLocal.withInitial(Client.Address::new);
     private static final ThreadLocal<Boolean> deletionSuccessful = ThreadLocal.withInitial(() -> false);
 
+    private static final Set<String> CLIENT_KEYS = Set.of("id", "firstName", "lastName", "email", "phone", "address");
+    private static final Set<String> ADDRESS_KEYS = Set.of("street", "city", "state", "zipCode");
+
     @Override
     public void post() {
-        given()
-                .log()
-                .all()
-                .headers(returnAuthHeaders())
-                .body(returnBody())
-                .when()
-                .post(baseURI + allClientsEndPoint)
-                .prettyPeek();
+        Client body = returnBody();
+        Http.ApiResponse response = Http.call(Http.authorized(), "POST", allClientsEndPoint, Json.MAPPER.valueToTree(body))
+                .expectStatus(201);
+        ScenarioContext.get().registerCreated(allClientsEndPoint, body.getId().toString());
+        validatePayload(new JSONObject(response.rawBody()));
     }
 
     @Override
     public void patch() {
-        given()
-                .log()
-                .all()
-                .headers(returnAuthHeaders())
-                .pathParam("clientId", client.get().getId())
-                .body(patchBody())
-                .when()
-                .patch(baseURI + clientEndPoint)
-                .prettyPeek();
+        Http.ApiResponse response = Http.call(Http.authorized(), "PATCH", clientEndPoint,
+                        Json.MAPPER.valueToTree(patchBody()), client.get().getId())
+                .expectStatus(200);
+        validatePayload(new JSONObject(response.rawBody()));
     }
 
     @Override
     public void put() {
-        given()
-                .log()
-                .all()
-                .headers(returnAuthHeaders())
-                .pathParam("clientId", client.get().getId())
-                .body(putBody())
-                .when()
-                .put(baseURI + clientEndPoint)
-                .prettyPeek();
+        Http.ApiResponse response = Http.call(Http.authorized(), "PUT", clientEndPoint,
+                        Json.MAPPER.valueToTree(putBody()), client.get().getId())
+                .expectStatus(200);
+        validatePayload(new JSONObject(response.rawBody()));
     }
 
     @Override
     public void delete() {
-        Response response = given()
-                .log()
-                .all()
-                .headers(returnAuthHeaders())
-                .pathParam("clientId", client.get().getId())
-                .when()
-                .delete(baseURI + clientEndPoint)
-                .prettyPeek();
-        deletionSuccessful.set(response.getStatusCode() == 200);
+        Http.ApiResponse response = Http.call(Http.authorized(), "DELETE", clientEndPoint, null, client.get().getId());
+        response.expectStatus(200).expectEmptyObject();
+        deletionSuccessful.set(true);
+        ScenarioContext.get().forgetCreated(allClientsEndPoint, client.get().getId().toString());
     }
 
     @Override
     public JSONObject get() {
-        Response response = given()
-                .log()
-                .all()
-                .headers(returnAuthHeaders())
-                .pathParam("clientId", client.get().getId())
-                .when()
-                .get(baseURI + clientEndPoint)
-                .prettyPeek();
-
-        String responseBody = response.getBody().asString();
-        return new JSONObject(responseBody);
+        Http.ApiResponse response = Http.call(Http.authorized(), "GET", clientEndPoint, null, client.get().getId())
+                .expectStatus(200);
+        return new JSONObject(response.rawBody());
     }
 
     @Override
     public void validatePayload(JSONObject payload) {
+
+        // The response must carry exactly the client fields (no missing or unexpected properties)
+        Assert.assertEquals(payload.keySet(), CLIENT_KEYS, "Client property set");
+        Assert.assertEquals(payload.getJSONObject("address").keySet(), ADDRESS_KEYS, "Client address property set");
 
         // Define a list of attributes
         List<String> attributes = getAttributeList();
@@ -106,13 +85,21 @@ public class ClientAPI extends BaseTest implements PayLoadValidator {
         }
     }
 
+    /** Deletion is confirmed by the DELETE status and by a follow-up GET that must answer 404 {}. */
     @Override
     public void validateDeletion() {
-        Assert.assertTrue(deletionSuccessful.get());
+        Assert.assertTrue(deletionSuccessful.get(), "DELETE " + clientEndPoint + " did not answer HTTP 200");
+        Http.call(Http.authorized(), "GET", clientEndPoint, null, client.get().getId())
+                .expectStatus(404).expectEmptyObject();
+        com.fasterxml.jackson.databind.JsonNode list = Http.call(
+                        Http.authorized().queryParam("id", client.get().getId().toString()), "GET", allClientsEndPoint, null)
+                .expectStatus(200).json();
+        Assert.assertTrue(list.isArray() && list.size() == 0,
+                "GET " + allClientsEndPoint + "?id=" + client.get().getId() + " still lists the deleted client: " + list);
     }
 
     private static Client returnBody() {
-        Faker f = faker.get();
+        Faker f = ScenarioContext.get().faker();
         Client currentClient = client.get();
         Client.Address currentAddress = address.get();
 
@@ -132,7 +119,7 @@ public class ClientAPI extends BaseTest implements PayLoadValidator {
     }
 
     private static Client putBody() {
-        Faker f = faker.get();
+        Faker f = ScenarioContext.get().faker();
         Client currentClient = client.get();
         Client.Address currentAddress = address.get();
 
@@ -150,8 +137,9 @@ public class ClientAPI extends BaseTest implements PayLoadValidator {
         return currentClient;
     }
 
+    /** PATCH sends a complete address: json-server merges top-level keys only, so a partial address would drop fields. */
     private static Map<String, Object> patchBody() {
-        Faker f = faker.get();
+        Faker f = ScenarioContext.get().faker();
         Client.Address currentAddress = address.get();
 
         Map<String, Object> map = new LinkedHashMap<>();
@@ -204,7 +192,6 @@ public class ClientAPI extends BaseTest implements PayLoadValidator {
     }
 
     public static void clearThreadContext() {
-        faker.remove();
         client.remove();
         address.remove();
         deletionSuccessful.remove();

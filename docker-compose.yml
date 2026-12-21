@@ -3,9 +3,12 @@ services:
     build: ./server
     ports:
       - "3001:3000"   # optional: lets you hit the server from host
+    environment:
+      # Keep test writes in memory: the seed file is never modified by a test run.
+      DB_MODE: memory
     volumes:
-      # dev-friendly: edits to clients.json instantly apply in the container
-      - ./server/clients.json:/usr/src/app/clients.json:rw
+      # Seed data from the host (read-only); edits apply when the container restarts.
+      - ./server/clients.json:/usr/src/app/clients.json:ro
 
   api-tests:
     build: .
@@ -16,4 +19,3 @@ services:
       - ./target:/app/target
     environment:
       BASE_URI: http://json-server:3000
-

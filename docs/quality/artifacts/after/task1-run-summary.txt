@@ -1,0 +1,8 @@
+================ run-suite summary ================
+mode            : normal
+sandbox         : http://localhost:3200 (in-memory DB, started and stopped by this script)
+seed            : 20261221
+TestNG results  : total=80 passed=80 failed=0 skipped=0
+leftover records: none (every created record was cleaned up)
+maven exit code : 0
+RESULT: PASS
