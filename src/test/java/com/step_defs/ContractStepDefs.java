@@ -20,8 +20,14 @@ import java.util.stream.Collectors;
 
 public class ContractStepDefs {
 
+    private static final String SEEDED_ACCOUNT = "A123456";
+
     @When("I list every record in {string}")
     public void i_list_every_record_in(String collection) {
+        if (!ContractFilter.enabled()) {
+            // Without the contract filter this scenario would pass without checking anything.
+            throw new SkipException("contract validation is disabled (-Dcontract.validate=false); conformance not checked");
+        }
         // The contract filter validates every element of the array against the collection's item schema.
         CommonStepDefs.remember(Http.call(Http.authorized(), "GET", collection, null).expectStatus(200));
     }
@@ -32,10 +38,10 @@ public class ContractStepDefs {
             // Comparison runs switch the contract layer off; the self-check of that layer does not apply there.
             throw new SkipException("contract validation is disabled (-Dcontract.validate=false); oracle self-check not applicable");
         }
-        ObjectNode account = TestData.account(TestData.newId("ACC"), "1");
+        // The id of a seeded account: the server answers 409 Duplicate id and stores nothing, so this check never
+        // writes into the shared database that the parallel "every stored record conforms" scenarios read.
+        ObjectNode account = TestData.account(SEEDED_ACCOUNT, "1");
         account.put("balance", balance);
-        // The sandbox stores any JSON, so the request reaches the server; register cleanup first.
-        ScenarioContext.get().registerCreated("/accounts", account.get("id").asText());
         try {
             Http.call(Http.contractSelfCheck(), "POST", "/accounts", account);
             ScenarioContext.get().put("contractFailure", "<no failure>");
@@ -50,6 +56,9 @@ public class ContractStepDefs {
         if (!message.startsWith("CONTRACT VIOLATION " + operation) || !message.contains("validation.request.body")
                 || !message.contains("at " + pointer)) {
             throw new AssertionError("The contract filter accepted a contract-breaking request, or reported it wrongly: " + message);
+        }
+        if (!message.contains("-> HTTP 409")) {
+            throw new AssertionError("The self-check request was not rejected as a duplicate, so it may have been stored: " + message);
         }
     }
 

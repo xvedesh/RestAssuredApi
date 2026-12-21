@@ -24,6 +24,7 @@ final class ContractViolation {
     private static final Pattern STATUS = Pattern.compile("Response status (\\d{3}) not defined");
     private static final Pattern CONTENT_TYPE = Pattern.compile("Content-Type header '([^']*)' does not match any allowed types\\. Must be one of: (\\[[^]]*])");
 
+    private final String origin;
     private final String method;
     private final String path;
     private final String template;
@@ -47,8 +48,10 @@ final class ContractViolation {
         }
     }
 
-    ContractViolation(String method, String path, SpecOperations.SpecOperation op, int status,
+    /** @param origin "test" for steps, "cleanup" for After-hook deletes */
+    ContractViolation(String origin, String method, String path, SpecOperations.SpecOperation op, int status,
                       List<ValidationReport.Message> messages, String requestBody, String responseBody) {
+        this.origin = origin;
         this.method = method;
         this.path = path;
         this.template = op != null ? op.pathTemplate() : path;
@@ -129,7 +132,7 @@ final class ContractViolation {
 
     /** Stable identity of the finding set, for de-duplication across the run. */
     String signature() {
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = new StringBuilder(origin).append(':');
         findings.forEach(f -> sb.append(f.key).append('@').append(f.pointer).append(';'));
         return sb.toString();
     }
@@ -137,6 +140,9 @@ final class ContractViolation {
     String describe() {
         StringBuilder sb = new StringBuilder("CONTRACT VIOLATION ").append(method).append(' ').append(template)
                 .append(" (").append(operationId).append(") -> HTTP ").append(status);
+        if ("cleanup".equals(origin)) {
+            sb.append("  [during scenario cleanup]");
+        }
         if (!template.equals(path)) {
             sb.append("  [request path ").append(path).append(']');
         }
@@ -150,7 +156,7 @@ final class ContractViolation {
 
     ObjectNode toJson() {
         ObjectNode node = Json.object();
-        node.put("method", method).put("path", template).put("requestPath", path).put("operationId", operationId)
+        node.put("origin", origin).put("method", method).put("path", template).put("requestPath", path).put("operationId", operationId)
                 .put("status", status);
         ArrayNode list = node.putArray("findings");
         for (Finding f : findings) {

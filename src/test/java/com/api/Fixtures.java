@@ -41,14 +41,20 @@ public final class Fixtures {
     }
 
     /** Best-effort cleanup used by the @After hook; not an assertion (404 = already gone). */
-    public static void deleteQuietly(String collection, String id) {
+    /**
+     * Deletes one record created by the scenario. 404 is fine (already removed, e.g. by a cascade).
+     *
+     * @return null if cleanup succeeded, otherwise the problem (unexpected status or contract violation)
+     */
+    public static String deleteQuietly(String collection, String id) {
         try {
             int status = Http.call(Http.cleanup(), "DELETE", collection + "/{id}", null, id).status();
             if (status != 200 && status != 404) {
-                System.err.println("[cleanup] DELETE " + collection + "/" + id + " returned HTTP " + status);
+                return "DELETE " + collection + "/" + id + " returned HTTP " + status;
             }
+            return null;
         } catch (RuntimeException | AssertionError e) {
-            System.err.println("[cleanup] DELETE " + collection + "/" + id + " failed: " + e.getMessage());
+            return "DELETE " + collection + "/" + id + " failed: " + e.getMessage();
         }
     }
 }

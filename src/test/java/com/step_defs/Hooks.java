@@ -14,7 +14,9 @@ import io.cucumber.java.Scenario;
 
 import java.io.IOException;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
 
 public class Hooks {
 
@@ -28,16 +30,27 @@ public class Hooks {
                 + " :: " + scenario.getName());
     }
 
-    /** Removes every record the scenario created (children first), then clears all thread-local state. */
+    /**
+     * Removes every record the scenario created (children first), then clears all thread-local state. A cleanup
+     * that fails (unexpected status, or a response that breaks the contract) fails the scenario after every
+     * record has been attempted, so it is never silently swallowed.
+     */
     @After
     public void tearDown() {
+        List<String> problems = new ArrayList<>();
         try {
             if (ScenarioContext.isActive()) {
                 Deque<String[]> created = ScenarioContext.get().createdRecords();
                 while (!created.isEmpty()) {
                     String[] record = created.pop();
-                    Fixtures.deleteQuietly(record[0], record[1]);
+                    String problem = Fixtures.deleteQuietly(record[0], record[1]);
+                    if (problem != null) {
+                        problems.add(problem);
+                    }
                 }
+            }
+            if (!problems.isEmpty()) {
+                throw new AssertionError("Scenario cleanup failed:\n" + String.join("\n", problems));
             }
         } finally {
             ClientAPI.clearThreadContext();

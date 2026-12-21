@@ -108,7 +108,8 @@ public final class ContractFilter implements Filter {
                 .filter(m -> m.getLevel() == ValidationReport.Level.ERROR)
                 .collect(Collectors.toList());
         if (!errors.isEmpty()) {
-            ContractViolation violation = new ContractViolation(method, path, op.orElse(null), response.getStatusCode(),
+            ContractViolation violation = new ContractViolation(mode == Mode.CLEANUP ? "cleanup" : "test",
+                    method, path, op.orElse(null), response.getStatusCode(),
                     errors, request.getBody().orElse(null), response.getBody().asString());
             if (mode.reportsViolations) {
                 ContractReport.recordViolation(violation);
