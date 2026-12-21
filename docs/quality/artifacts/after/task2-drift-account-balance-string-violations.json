@@ -1,4 +1,5 @@
 [ {
+  "origin" : "test",
   "method" : "GET",
   "path" : "/accounts/{id}",
   "requestPath" : "/accounts/A123456",
@@ -13,6 +14,7 @@
   } ],
   "occurrences" : 8
 }, {
+  "origin" : "test",
   "method" : "POST",
   "path" : "/accounts",
   "requestPath" : "/accounts",
@@ -22,11 +24,12 @@
     "key" : "validation.response.body.schema.type",
     "pointer" : "/balance",
     "expected" : "type number",
-    "actual" : "string \"554340.72\"",
+    "actual" : "string \"227671.47\"",
     "validatorMessage" : "[Path '/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])"
   } ],
   "occurrences" : 18
 }, {
+  "origin" : "test",
   "method" : "GET",
   "path" : "/accounts",
   "requestPath" : "/accounts",

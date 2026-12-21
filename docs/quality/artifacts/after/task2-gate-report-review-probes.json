@@ -1,0 +1,100 @@
+{
+  "proposalsFile" : "ai-proposals/fixtures/review-probes-2026-12-21.json",
+  "provenance" : {
+    "mode" : "replay",
+    "author" : "Claude (coding agent), written in the 2026-12-21 session from an independent review's probe cases",
+    "model" : null,
+    "createdAt" : "2026-12-21",
+    "note" : "Replay probe fixture, NOT output of a model call. Eight cases reproduce proposals the first version of the gate wrongly accepted (path params, auth, missing body, undefined query); three are accepted controls."
+  },
+  "note" : "Accepted means 'not provably wrong for contract 1.0.0'. Every accepted intent still needs independent human review before a test is written.",
+  "decisions" : [ {
+    "id" : "P-101",
+    "title" : "PUT an account through a path id that contains a slash",
+    "operation" : "PUT /accounts/{id}",
+    "decision" : "REJECTED",
+    "reason" : "PATH_PARAMS_INVALID",
+    "detail" : "path parameter id=\"A1/x\" is empty or contains '/', '?', '#' or '\\' (it would not address /accounts/{id})",
+    "coverage" : "-"
+  }, {
+    "id" : "P-102",
+    "title" : "PUT an account through an empty path id",
+    "operation" : "PUT /accounts/{id}",
+    "decision" : "REJECTED",
+    "reason" : "PATH_PARAMS_INVALID",
+    "detail" : "path parameter id=\"\" is empty or contains '/', '?', '#' or '\\' (it would not address /accounts/{id})",
+    "coverage" : "-"
+  }, {
+    "id" : "P-103",
+    "title" : "PUT an account with a string balance (control for the body check)",
+    "operation" : "PUT /accounts/{id}",
+    "decision" : "REJECTED",
+    "reason" : "REQUEST_BODY_VIOLATES_CONTRACT",
+    "detail" : "PUT /accounts/{id}: validation.request.body.schema.type: [Path '/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])",
+    "coverage" : "-"
+  }, {
+    "id" : "P-104",
+    "title" : "PUT an account with a path parameter the template does not name",
+    "operation" : "PUT /accounts/{id}",
+    "decision" : "REJECTED",
+    "reason" : "PATH_PARAMS_INVALID",
+    "detail" : "path parameters [accountId] do not match the variables [id] of /accounts/{id}",
+    "coverage" : "-"
+  }, {
+    "id" : "P-105",
+    "title" : "List clients without a token and expect the list",
+    "operation" : "GET /clients",
+    "decision" : "REJECTED",
+    "reason" : "AUTH_INCONSISTENT",
+    "detail" : "GET /clients requires a bearer token; with auth none only 401/403 can be expected, not HTTP 200",
+    "coverage" : "-"
+  }, {
+    "id" : "P-106",
+    "title" : "Read a portfolio with an expired token and expect it",
+    "operation" : "GET /portfolios/{id}",
+    "decision" : "REJECTED",
+    "reason" : "AUTH_INCONSISTENT",
+    "detail" : "GET /portfolios/{id} requires a bearer token; with auth expired-token only 401/403 can be expected, not HTTP 200",
+    "coverage" : "-"
+  }, {
+    "id" : "P-107",
+    "title" : "Create a client without sending a body",
+    "operation" : "POST /clients",
+    "decision" : "REJECTED",
+    "reason" : "REQUEST_BODY_VIOLATES_CONTRACT",
+    "detail" : "POST /clients requires a request body; none given",
+    "coverage" : "-"
+  }, {
+    "id" : "P-108",
+    "title" : "List clients with an undefined query parameter",
+    "operation" : "GET /clients",
+    "decision" : "REJECTED",
+    "reason" : "QUERY_PARAMETER_NOT_IN_SPEC",
+    "detail" : "query parameter(s) [drop] not defined for GET /clients; defined: [id]",
+    "coverage" : "-"
+  }, {
+    "id" : "P-109",
+    "title" : "List clients without a token is rejected with 403 (control)",
+    "operation" : "GET /clients",
+    "decision" : "ACCEPTED_PENDING_REVIEW",
+    "reason" : "-",
+    "detail" : "in contract 1.0.0 as listClients -> HTTP 403; needs independent review",
+    "coverage" : "fills a gap: GET /clients 403 not exercised in the coverage report"
+  }, {
+    "id" : "P-110",
+    "title" : "PUT a valid account replacement (control)",
+    "operation" : "PUT /accounts/{id}",
+    "decision" : "ACCEPTED_PENDING_REVIEW",
+    "reason" : "-",
+    "detail" : "in contract 1.0.0 as replaceAccount -> HTTP 200; needs independent review",
+    "coverage" : "fills a gap: PUT /accounts/{id} 200 not exercised in the coverage report"
+  }, {
+    "id" : "P-111",
+    "title" : "Create a client with a complete body (control)",
+    "operation" : "POST /clients",
+    "decision" : "ACCEPTED_PENDING_REVIEW",
+    "reason" : "-",
+    "detail" : "in contract 1.0.0 as createClient -> HTTP 201; needs independent review",
+    "coverage" : "already covered: POST /clients 201 exercised in the coverage report"
+  } ]
+}

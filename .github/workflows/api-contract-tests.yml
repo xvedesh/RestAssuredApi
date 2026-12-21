@@ -96,7 +96,8 @@ jobs:
 
       - name: Run the suite against a drifted sandbox (expected failure)
         # CONTRACT_DRIFT is a test-only server switch. --expect-drift exits 0 only if the suite failed AND the
-        # contract filter reported violations; the console lists method, path template, expected vs actual.
+        # reported violations match the drift's signature (operations, validator key, JSON pointer, scope);
+        # the console lists method, path template, expected vs actual.
         run: node scripts/run-suite.mjs --port 3200 --drift ${{ matrix.drift }} --expect-drift
 
       - name: Upload drift reports

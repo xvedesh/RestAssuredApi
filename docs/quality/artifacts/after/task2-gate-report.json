@@ -78,7 +78,7 @@
     "operation" : "POST /accounts",
     "decision" : "REJECTED",
     "reason" : "REQUEST_BODY_VIOLATES_CONTRACT",
-    "detail" : "POST /accounts: [Path '/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])",
+    "detail" : "POST /accounts: validation.request.body.schema.type: [Path '/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])",
     "coverage" : "-"
   }, {
     "id" : "P-10",

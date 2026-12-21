@@ -122,7 +122,9 @@ Command (node scripts/run-suite.mjs  OR  mvn test  OR  docker compose up)
     Class: `com.step_defs.Hooks`  
     Method(s): `startScenario()` (`@Before`), `tearDown()` (`@After`), `writeContractReport()` (`@AfterAll`)  
     What it does: Seeds the per-scenario `ScenarioContext`, deletes every record the scenario created (reverse
-    order), clears thread-local state, and writes the contract coverage/violation report once per run.
+    order), clears thread-local state, and writes the contract coverage/violation report once per run. A
+    cleanup DELETE that returns an unexpected status or breaks the contract fails the scenario (after every
+    record has been attempted); its violations are recorded with `origin: "cleanup"`.
 
 18. File: `src/test/java/com/utils/ConfigurationReader.java`  
     Class: `com.utils.ConfigurationReader`  
@@ -181,7 +183,10 @@ Command (node scripts/run-suite.mjs  OR  mvn test  OR  docker compose up)
   (Updated: these three were placeholders at baseline).
 - Contract layer (New): `com.contract.*`, see step 16.
 - AI proposal gate (New): `com.ai.ProposalGate` + `ProposalGateTest` (offline; checks proposal files in
-  `ai-proposals/` against the JSON schema, the operation allowlist and a local base URL).
+  `ai-proposals/` against the JSON schema, a local base URL, the operation allowlist, documented statuses,
+  auth consistency, path and query parameters, the required body and a full request validation).
+- Sandbox JWT key (Updated): `com.auth.JwtFixtures.sandboxSecret()` reads `-Djwt.secret`, then `JWT_SECRET`,
+  then the sandbox-only default from `server/index.js`; `scripts/run-suite.mjs` sets a random key per run.
 
 ### Utilities
 - `ConfigurationReader`: property-file loading.
@@ -210,7 +215,7 @@ Command (node scripts/run-suite.mjs  OR  mvn test  OR  docker compose up)
 `ClientDataStepDefs.i_send_get_request_to_data_service_and_validate_created_data("client") -> APIMap.getApiValidator("client").get() -> ClientAPI.get() -> APIMap.getApiValidator("client").validatePayload(payload) -> Client.generatePojoMap() + ClientAPI.generateResponseMap() -> TestNG Assert.assertEquals(...)`
 
 ### End-of-scenario cleanup chain
-`Cucumber @After -> Hooks.tearDown() -> ClientAPI.clearThreadContext() + BaseTest.clearThreadContext()`
+`Cucumber @After -> Hooks.tearDown() -> Fixtures.deleteQuietly(...) per created record (Http.cleanup(), contract-checked) -> AssertionError if any cleanup failed -> ClientAPI.clearThreadContext() + BaseTest.clearThreadContext()`
 
 ### Rerun chain
 `Surefire(pom.xml, -Dtestng.suite.file=testng-rerun.xml) -> testng-rerun.xml -> FailedTestRunner -> CucumberOptions(features="@target/rerun.txt")`

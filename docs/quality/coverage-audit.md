@@ -147,7 +147,10 @@ Full table: `artifacts/after/task1-fault-matrix.md`.
 | `list-filter-ignored` | 0 of 4 failed | exit 0 | 6 of 80 failed | exit 1 |
 | `amount-rounding` | 0 of 4 failed | exit 0 | 15 of 80 failed | exit 1 |
 
-Command: `node scripts/run-suite.mjs --fault <name> --expect-failure` (exit 0 only if the suite failed).
+Command at the time: `node scripts/run-suite.mjs --fault <name> --expect-failure` (exit 0 only if the suite failed).
+Since the review in section 9, `--expect-failure` also requires the fault's own failure signature, e.g.
+`node scripts/run-suite.mjs --fault delete-noop --expect-failure --expect-match "expected HTTP 404 but was 200"`.
+The re-run of all six faults with signatures is in `artifacts/after/task2-drift-matrix.md`.
 
 ## 7. Before vs after (Task 1)
 
@@ -171,3 +174,40 @@ Evidence after Task 1: `artifacts/after/task1-run-summary.txt`, `task1-operation
 | Docker Compose (`docker compose up --build --abort-on-container-exit --exit-code-from api-tests`) | not executed in this session | A machine where host port 3001 is free and `docker compose up` is allowed. The compose file was validated with `docker compose config`. The test image now needs `contract/` and `ai-proposals/` (added to the Dockerfile in Task 2). |
 | Linux/macOS `./mvnw` | not executed (Windows machine) | Any Linux runner; the GitHub Actions workflow added in Task 2 runs on `ubuntu-latest` (not yet run remotely). |
 | Remote CI | none existed at baseline | Added in Task 2; not run remotely (nothing was pushed). |
+
+## 9. Corrections after an independent review (post Task 2)
+
+An independent review of the branch found the issues below. Each fix is a new commit; no history was rewritten.
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | The AI gate kept only body-schema request errors, so a proposal whose path did not resolve (`id` "A1/x" or "") was accepted even with an invalid body | The reconstructed request is validated in full; every validator error except security rejects it. Path parameter names must equal the template variables; values must be non-empty without `/ ? # \` |
+| 2 | The gate never read `auth`, ignored query parameters and missing required bodies | Without a valid bearer token a protected operation may only expect 401/403; query keys are checked against the operation; a required body must be present. 8 probe cases (`ai-proposals/fixtures/review-probes-2026-12-21.json`) are now rejected, 3 controls accepted |
+| 3 | The expected gate decisions were called "human labels" | They are author-written expected decisions (same session, same commit as the gate; each bad proposal trips one rule). Agreement shows intended behavior, not accuracy |
+| 4 | The oracle self-check wrote a string-balance account into the shared database while the parallel "every stored record conforms" scenarios read `/accounts` | It reuses the seeded id `A123456`; the server answers 409 and stores nothing, and the step requires that 409 |
+| 5 | `run-suite.mjs` passed a run with the contract switched off (`--mvn -Dcontract.validate=false`), and cleanup violations were logged and swallowed | PASS requires `target/contract/`, zero violations (cleanup included) and all 25 operations exercised; `--no-contract` and `--allow-partial-coverage` are explicit flags. A failed cleanup fails its scenario |
+| 6 | `--expect-drift` passed on any failure plus any violation | Each drift has a signature (operations, validator key, JSON pointer, allowed scope); faults have failure signatures, overridable with `--expect-match` |
+| 7 | With the contract off, the 4 conformance scenarios passed without checking anything | They are skipped with the reason |
+| 8 | `DELETE /portfolios/{id}` was listed as reached under the content-type drift; it came only from cleanup | Violations carry `origin` (`test` or `cleanup`); reports mark cleanup-only operations |
+| 9 | The README listed a Schemathesis lane that does not exist | Removed from the lanes table |
+| 10 | Committed files named the owner; `config.properties` carried a second copy of the sandbox JWT key (added in `447d840`) | Committed files say "the repository owner". The key is removed from `config.properties`; the tests read it from `server/index.js`, where it has been a hard-coded constant since the baseline. **It is a sandbox-only public demo key** for mock tokens, not a credential for any system. `run-suite.mjs` now runs each suite with a random per-run key |
+| 11 | The `test-faults.js` header said it loads only for `SANDBOX_FAULT` | It says `SANDBOX_FAULT` or `CONTRACT_DRIFT` |
+
+Correction to the `b68209f` commit message: it says the `portfolio-content-type-text` drift passes the
+functional suite with the contract layer off "(89/89 green)". At `b68209f` that run was not green. The oracle
+self-check, added in the same commit, failed there because its layer was switched off. That added one failure
+unrelated to the drift. `ad68e9e` made the self-check skip in that mode, and since finding 7 the four
+conformance rows skip there too. The current contract-off numbers are in `artifacts/after/task2-drift-matrix.md`.
+The message cannot be changed without rewriting history, so the correction is recorded here.
+
+Results after the fixes, at code commit `0c98b93` (local runs, synthetic data):
+- Normal run: 92 tests, 91 passed, 1 opt-in excluded. 25/25 operations, 0 violations, `RESULT: PASS`. Same on
+  JDK 11.0.12.
+- All 4 drifts match their signatures. With `--no-contract`, the content-type drift passes (5 contract-only
+  scenarios skipped).
+- All 6 faults fail with their signatures: 6, 5, 8, 1, 7 and 15 failed tests.
+- `list-filter-ignored` now fails 7 tests, against 6 in the section 6 table. The extra failure is the
+  client row's filtered-list check after delete (`GET /clients?id=<deleted id> still lists the deleted
+  client`). It was added to `447d840` after the Task 1 fault matrix had been recorded, so that table
+  understates it by one.
+- Details: `artifacts/after/task2-run-summary.txt` and `artifacts/after/task2-drift-matrix.md`.

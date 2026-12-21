@@ -47,12 +47,17 @@ What the suite verifies, and how it was measured, is documented in
 * Run report: `target/contract/operation-coverage.json|md` and `target/contract/violations.json`
 
 ### 4. AI proposal gate (`ai-proposals/`, `com.ai.ProposalGate`)
-* Proposed test-case intents are **data**: validated against `ai-proposals/schema/test-intent-proposals.schema.json`,
-  the contract's operation allowlist (method + path), its documented statuses and request schemas, and a local
-  `http://localhost|127.0.0.1|[::1]` base URL. Rejections carry a reason code; accepted intents are only
-  "pending review"; a person still decides and writes the test.
-* The checked-in proposals are a hand-authored **replay** fixture, not model output. No model is called by any
-  command in this repository.
+* Proposed test-case intents are **data**. Each one is checked, in this order, against
+  `ai-proposals/schema/test-intent-proposals.schema.json`, a local `http://localhost|127.0.0.1|[::1]` base URL,
+  the contract's operation allowlist (method + path), its documented statuses, auth consistency (without a
+  valid bearer token a protected operation can only answer 401/403), path parameters (exactly the template
+  variables, no empty values, no `/ ? # \`), query parameters defined by the operation, a required request
+  body, and a full contract validation of the reconstructed request. Rejections carry a reason code; accepted
+  intents are only "pending review"; a person still decides and writes the test.
+* The checked-in proposals are hand-authored **replay** fixtures, not model output: `replay-2026-12-21.json`
+  (12 proposals) and `review-probes-2026-12-21.json` (11 probe cases from an independent review). Their
+  expected decisions were written by the same author as the gate, so agreement shows the gate does what its
+  author intended; it does not measure accuracy. No model is called by any command in this repository.
 
 ---
 
@@ -102,30 +107,45 @@ Platforms and what was actually run (branch `feature/openapi-contract-tests`):
 
 ### Option 0: One-command offline run (local)
 
-Starts the sandbox on port **3200** with an in-memory database, waits until `POST /auth/login` answers, runs
-the whole suite, verifies that no records were left behind, prints a summary from the TestNG XML report and
-stops the server it started. It refuses to touch a port that is already in use.
+Starts the sandbox on port **3200** with an in-memory database and a fresh random `JWT_SECRET` (shared with
+the tests by environment, never printed), waits until `POST /auth/login` answers, runs the whole suite, prints
+a summary from the TestNG XML report and the contract report, and stops the server it started. It refuses to
+touch a port that is already in use.
+
+A normal run passes only if every test passed, no record was left behind, `target/contract/` exists with zero
+contract violations (cleanup traffic included) and every contract operation was exercised.
 
 ```bash
 cd server && npm ci && cd ..
 node scripts/run-suite.mjs                     # expected: RESULT: PASS, exit code 0
 node scripts/run-suite.mjs --seed 4242         # same suite, different reproducible data
-node scripts/run-suite.mjs --port 3300 --mvn "-Dcucumber.filter.tags=@Auth"
+node scripts/run-suite.mjs --port 3300 --allow-partial-coverage --mvn "-Dcucumber.filter.tags=@Auth"
+node scripts/run-suite.mjs --no-contract       # comparison run: functional assertions only, contract filter off
 ```
 
-Exit codes: `0` pass, `1` test failures (or an unmet `--expect-*`), `2` infrastructure problem (port busy,
-server not ready, build error). Output: `target/run-suite/summary.json`, `maven.log`, `server.log`.
+`--allow-partial-coverage` is needed for tag subsets. Turning the contract off through
+`--mvn "-Dcontract.validate=false"` fails the run (no contract report); use `--no-contract`, which labels the
+result as functional-only.
+
+Exit codes: `0` pass, `1` test failures, an unmet PASS condition or an unmet `--expect-*`, `2` infrastructure
+problem (port busy, server not ready, build error). Output: `target/run-suite/summary.json`, `maven.log`,
+`server.log`.
 
 Seeded regression proofs (separate commands; the normal run never sets these switches):
 
 ```bash
-# a seeded server defect must fail the suite (exit 0 only if it did)
+# a seeded server defect must fail the suite with the fault's own failure signature (exit 0 only if it did)
 node scripts/run-suite.mjs --fault delete-noop --expect-failure
+node scripts/run-suite.mjs --fault delete-noop --expect-failure --expect-match "expected HTTP 404 but was 200"
 # a seeded response drift: exits 1 and prints every violated method + path with expected vs actual
 node scripts/run-suite.mjs --drift account-balance-string
-# CI form of the drift check (exit 0 only if the suite failed AND the contract reported the drift)
+# CI form of the drift check: exit 0 only if the suite failed AND the violations match the drift's
+# signature (expected operations, validator key and JSON pointer, nothing outside the drift's scope)
 node scripts/run-suite.mjs --drift account-balance-string --expect-drift
 ```
+
+The built-in signatures are in `scripts/run-suite.mjs` (`FAULT_SIGNATURES`, `DRIFT_SIGNATURES`);
+`--expect-match <regex>` overrides a fault's signature.
 
 Faults: `delete-noop`, `patch-lost-update`, `auth-bypass-item-get`, `expired-token-accepted`,
 `list-filter-ignored`, `amount-rounding`. Drifts: `account-balance-string`, `client-email-renamed`,
@@ -200,7 +220,7 @@ add `DB_MODE=memory` to keep `clients.json` unchanged)
 | --- | --- | --- |
 | `PORT` | `3000` | listen port |
 | `DB_MODE` | `file` | `file` writes changes into `clients.json` (original behavior); `memory` keeps them in memory |
-| `JWT_SECRET` | the public demo key in `index.js` | HMAC key for mock tokens (tests read `-Djwt.secret` / `JWT_SECRET` / `config.properties`) |
+| `JWT_SECRET` | the sandbox-only demo key in `index.js` | HMAC key for mock tokens. The tests read `-Djwt.secret`, then `JWT_SECRET`, then that default from `server/index.js`; `scripts/run-suite.mjs` sets a random key per run |
 | `SANDBOX_FAULT` | unset | TEST-ONLY: inject a server defect (see `server/test-faults.js`) |
 | `CONTRACT_DRIFT` | unset | TEST-ONLY: change the response shape (see `server/test-faults.js`) |
 
@@ -212,7 +232,7 @@ add `DB_MODE=memory` to keep `clients.json` unchanged)
 | `test.seed` | `20261221` | run seed for all generated data (also env `TEST_SEED`) |
 | `cucumber.threads` | `4` | parallel scenarios |
 | `cucumber.filter.tags` | `not @wip` | e.g. `@ClientData`, `@Auth`, `@Negative`, `@Stateful`, `@Contract` |
-| `contract.validate` | `true` | `false` switches the OpenAPI contract filter off (comparison runs) |
+| `contract.validate` | `true` | `false` switches the OpenAPI contract filter off (with `run-suite.mjs`, use `--no-contract`) |
 | `contract.spec` | `contract/openapi.yaml` | contract file |
 | `http.log` | `false` | `true` logs every request and response |
 | `ai.proposals.file` | unset | opt-in: gate an external proposals file (`testng-ai-gate.xml`) |
@@ -323,7 +343,7 @@ on Windows); not yet run remotely.
 # opt-in: gate an external proposals file (for example one you produced by hand from target/ai-proposals/prompt.md)
 ./mvnw test -Dtestng.suite.file=testng-ai-gate.xml -Dai.proposals.file=path/to/proposals.json
 # compare: the same drift with the contract layer switched off
-node scripts/run-suite.mjs --drift portfolio-content-type-text --mvn "-Dcontract.validate=false"
+node scripts/run-suite.mjs --drift portfolio-content-type-text --no-contract
 ```
 
 | Lane | What runs | Status |
@@ -331,9 +351,8 @@ node scripts/run-suite.mjs --drift portfolio-content-type-text --mvn "-Dcontract
 | Offline suite | sandbox + 86 scenarios + contract filter + AI gate (replay) | verified locally |
 | Seeded faults (`--fault`) | 6 server defects, each must fail the suite | verified locally |
 | Seeded drift (`--drift`) | 4 response drifts, each must be reported by the contract | verified locally |
-| AI gate, replay | checked-in hand-authored fixture | verified locally |
-| AI proposals, live model | not implemented as an automated call; a person may run a model by hand with the exported prompt and gate the result with `-Dai.proposals.file` | not run, awaiting Slava's approval for model spend |
-| Schemathesis (optional) | `schemathesis/schemathesis` image against `http://host.docker.internal:3200` with `contract/openapi.yaml` | not run (image not present locally) |
+| AI gate, replay | checked-in hand-authored fixtures (replay + review probes) | verified locally |
+| AI proposals, live model | not implemented as an automated call; a person may run a model by hand with the exported prompt and gate the result with `-Dai.proposals.file` | not run, awaiting the repository owner's approval for model spend |
 | Docker Compose | `docker compose up ...` | not run in this session |
 | GitHub Actions | `.github/workflows/api-contract-tests.yml` | added, validated locally, not yet run remotely |
 
@@ -348,7 +367,7 @@ After test execution, the framework generates:
 * TestNG/Surefire HTML dashboard: `target/surefire-reports/index.html`
 * Failed scenarios list for rerun: `target/rerun.txt`
 * OpenAPI operation coverage and violations: `target/contract/operation-coverage.md`, `target/contract/violations.json`
-* AI proposal gate decisions: `target/ai-proposals/gate-report.md` (and the opt-in prompt: `target/ai-proposals/prompt.md`)
+* AI proposal gate decisions: `target/ai-proposals/gate-report.md` and `gate-report-review-probes.md` (and the opt-in prompt: `target/ai-proposals/prompt.md`)
 * One-command run summary: `target/run-suite/summary.json`
 
 ### Open Reports in Browser (Windows PowerShell)
