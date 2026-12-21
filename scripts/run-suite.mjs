@@ -13,10 +13,18 @@
 //                                                       CI form of the same run: exit 0 only if the suite failed AND
 //                                                       the contract filter reported the drift
 //   options: --port <n> (default $PORT or 3200)  --seed <n>  --mvn "<extra maven args>"
+//            --no-contract             run without the OpenAPI contract filter (comparison runs only)
+//            --allow-partial-coverage  accept a run that does not exercise every contract operation (tag subsets)
+//            --expect-match <regex>    with --expect-failure: a failure message must match (default: the fault's signature)
+//
+// A normal run passes only if every test passed, no record was left behind, the contract report exists with
+// zero violations (cleanup traffic included) and every contract operation was exercised.
+// Each run uses a fresh random JWT_SECRET for the sandbox and the tests (passed by environment, never printed).
 //
 // Exit codes: 0 success (or, with --expect-failure/--expect-drift, the expected failure was detected); 1 test
 // failures / expectation not met; 2 infrastructure problem (port busy, server not ready, build error).
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +36,52 @@ const port = Number(args.port || process.env.PORT || 3200);
 const baseUrl = `http://localhost:${port}`;
 const seed = args.seed || process.env.TEST_SEED || '20261221';
 const outDir = join(ROOT, 'target', 'run-suite');
+const jwtSecret = randomBytes(32).toString('hex');
+
+// What each seeded drift must look like in target/contract/violations.json. Every listed (method, path) must be
+// reported with a finding whose key and pointer match, and no finding outside `allowed` may appear.
+const DRIFT_SIGNATURES = {
+  'account-balance-string': {
+    required: [['GET', '/accounts/{id}', /^\/balance$/], ['POST', '/accounts', /^\/balance$/], ['GET', '/accounts', /^\/\d+\/balance$/]],
+    key: /^validation\.response\.body\.schema\.type$/, allowedPath: /^\/accounts/, allowedPointer: /\/balance$/,
+  },
+  'client-email-renamed': {
+    required: [['GET', '/clients/{id}', /^$/], ['POST', '/clients', /^$/], ['GET', '/clients', /^\/\d+$/]],
+    key: /^validation\.response\.body\.schema\.(required|additionalProperties)$/, allowedPath: /^\/clients/, allowedPointer: /^(\/\d+)?$/,
+  },
+  'transaction-create-200': {
+    required: [['POST', '/transactions', /^$/]],
+    key: /^validation\.response\.status\.unknown$/, allowedPath: /^\/transactions$/, allowedPointer: /^$/,
+  },
+  'portfolio-content-type-text': {
+    required: [['GET', '/portfolios/{id}', /^$/], ['POST', '/portfolios', /^$/], ['GET', '/portfolios', /^$/]],
+    key: /^validation\.response\.contentType\.notAllowed$/, allowedPath: /^\/portfolios/, allowedPointer: /^$/,
+  },
+};
+
+// The failure each seeded server fault must produce (matched against TestNG failure messages).
+const FAULT_SIGNATURES = {
+  'delete-noop': /expected HTTP 404 but was 200/,
+  'patch-lost-update': /persisted state differs from the last write|Value mismatch for attribute/,
+  'auth-bypass-item-get': /GET \/\w+\/\S+ expected HTTP 403 but was 200/,
+  'expired-token-accepted': /expected HTTP 403 but was 200/,
+  'list-filter-ignored': /still lists the deleted record|GET \/\w+\?(clientId|accountId)=/,
+  'amount-rounding': /response body mismatch[\s\S]*(balance|amount)/,
+};
+
+function checkDrift(name, violations) {
+  const sig = DRIFT_SIGNATURES[name];
+  if (!sig) return { ok: false, lines: [`no signature defined for drift ${name}`] };
+  const lines = [];
+  const findings = (violations || []).flatMap((v) => v.findings.map((f) => ({ ...f, method: v.method, path: v.path, origin: v.origin })));
+  for (const [method, path, pointer] of sig.required) {
+    const hit = findings.some((f) => f.method === method && f.path === path && sig.key.test(f.key) && pointer.test(f.pointer));
+    lines.push(`${hit ? 'matched ' : 'MISSING '} ${method} ${path} ${sig.key.source} at ${pointer.source}`);
+  }
+  const unexpected = findings.filter((f) => !(sig.allowedPath.test(f.path) && sig.key.test(f.key) && sig.allowedPointer.test(f.pointer)));
+  for (const f of unexpected.slice(0, 5)) lines.push(`UNEXPECTED ${f.method} ${f.path} ${f.key} at ${f.pointer || '(response)'} [${f.origin}]`);
+  return { ok: lines.every((l) => l.startsWith('matched')) && unexpected.length === 0, lines };
+}
 
 function parseArgs(argv) {
   const out = {};
@@ -85,13 +139,14 @@ async function recordCounts(token) {
 
 function runMaven(extraArgs) {
   const mvnArgs = ['clean', 'test', `-DbaseURI=${baseUrl}`, `-Dtest.seed=${seed}`, ...extraArgs];
+  const mvnEnv = { ...process.env, JWT_SECRET: jwtSecret };
   const isWin = process.platform === 'win32';
   const cmd = isWin ? 'cmd.exe' : 'sh';
   // Absolute wrapper path: cmd.exe may not search the working directory (NoDefaultCurrentDirectoryInExePath).
   const cmdArgs = isWin ? ['/d', '/s', '/c', join(ROOT, 'mvnw.cmd'), ...mvnArgs] : [join(ROOT, 'mvnw'), ...mvnArgs];
   log(`maven: ${isWin ? 'mvnw.cmd' : './mvnw'} ${mvnArgs.join(' ')}`);
   return new Promise((res) => {
-    const child = spawn(cmd, cmdArgs, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: process.env });
+    const child = spawn(cmd, cmdArgs, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: mvnEnv });
     const chunks = [];
     const onData = (d) => { chunks.push(d); process.stdout.write(d); };
     child.stdout.on('data', onData);
@@ -135,12 +190,14 @@ async function main() {
     log(`port ${port} is already in use; refusing to reuse or stop a server this script did not start.`);
     process.exit(2);
   }
-  const env = { ...process.env, PORT: String(port), DB_MODE: 'memory' };
+  const env = { ...process.env, PORT: String(port), DB_MODE: 'memory', JWT_SECRET: jwtSecret };
   delete env.SANDBOX_FAULT;
   delete env.CONTRACT_DRIFT;
   if (args.fault) env.SANDBOX_FAULT = String(args.fault);
   if (args.drift) env.CONTRACT_DRIFT = String(args.drift);
-  const mode = args.fault ? `SANDBOX_FAULT=${args.fault}` : args.drift ? `CONTRACT_DRIFT=${args.drift}` : 'normal';
+  const contractOff = Boolean(args['no-contract']);
+  const mode = (args.fault ? `SANDBOX_FAULT=${args.fault}` : args.drift ? `CONTRACT_DRIFT=${args.drift}` : 'normal')
+    + (contractOff ? ' (contract filter OFF: --no-contract)' : '');
   log(`starting sandbox: node server/index.js PORT=${port} DB_MODE=memory (${mode})`);
   const serverOut = [];
   const server = spawn(process.execPath, ['index.js'], { cwd: join(ROOT, 'server'), env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -156,6 +213,7 @@ async function main() {
     log(`sandbox ready at ${baseUrl} (pid ${server.pid})`);
     const before = await recordCounts(token);
     const extra = typeof args.mvn === 'string' ? args.mvn.split(/\s+/).filter(Boolean) : [];
+    if (contractOff) extra.push('-Dcontract.validate=false');
     // Never summarize a stale report from an earlier run if this build fails before the tests.
     rmSync(join(ROOT, 'target', 'surefire-reports'), { recursive: true, force: true });
     rmSync(join(ROOT, 'target', 'contract'), { recursive: true, force: true });
@@ -195,7 +253,7 @@ async function main() {
     if (violations && violations.length) {
       console.log(`contract violations (${violations.length} distinct):`);
       for (const v of violations) {
-        console.log(`  ${v.method} ${v.path} (${v.operationId}) -> HTTP ${v.status}  [${v.occurrences}x]`);
+        console.log(`  ${v.method} ${v.path} (${v.operationId}) -> HTTP ${v.status}  [${v.occurrences}x]${v.origin === 'cleanup' ? ' [cleanup]' : ''}`);
         for (const f of v.findings.slice(0, 4)) {
           console.log(`      ${f.pointer || '(response)'}: expected ${f.expected}, actual ${f.actual}`);
         }
@@ -210,28 +268,48 @@ async function main() {
     const testsFailed = results && results.failed > 0;
     if (args['expect-drift']) {
       const reported = violations && violations.length > 0;
-      if (maven.code !== 0 && testsFailed && reported) {
-        console.log(`EXPECTED DRIFT DETECTED: ${results.failed} failing test(s), ${violations.length} distinct contract violation(s) under ${mode}`);
+      const sig = reported ? checkDrift(String(args.drift), violations) : { ok: false, lines: ['no contract violation reported'] };
+      console.log(`drift signature (${args.drift}):`);
+      for (const l of sig.lines) console.log(`  ${l}`);
+      if (maven.code !== 0 && testsFailed && sig.ok) {
+        console.log(`EXPECTED DRIFT DETECTED: ${results.failed} failing test(s), ${violations.length} distinct contract violation(s) matching the ${args.drift} signature`);
         exitCode = 0;
       } else {
-        console.log(`EXPECTATION NOT MET: ${reported ? 'violations reported but the build did not fail' : 'no contract violation reported'} under ${mode}`);
+        console.log(`EXPECTATION NOT MET under ${mode}: ${!testsFailed ? 'the suite did not fail' : 'the violations do not match the drift signature'}`);
         exitCode = 1;
       }
     } else if (args['expect-failure']) {
-      const pattern = typeof args['expect-match'] === 'string' ? new RegExp(args['expect-match']) : null;
-      const matched = !pattern || (results && results.failures.some((f) => pattern.test(f.message) || pattern.test(f.scenario)));
-      if (maven.code !== 0 && testsFailed && matched) {
-        console.log(`EXPECTED FAILURE DETECTED: ${results.failed} failing test(s) under ${mode}${pattern ? ` matching /${pattern.source}/` : ''}`);
+      const pattern = typeof args['expect-match'] === 'string' ? new RegExp(args['expect-match'])
+        : args.fault && FAULT_SIGNATURES[String(args.fault).split(',')[0]] ? FAULT_SIGNATURES[String(args.fault).split(',')[0]] : null;
+      const matched = Boolean(pattern) && results && results.failures.some((f) => pattern.test(f.message) || pattern.test(f.scenario));
+      if (!pattern) {
+        console.log('EXPECTATION NOT MET: --expect-failure needs --expect-match <regex> (or a --fault with a built-in signature)');
+        exitCode = 1;
+      } else if (maven.code !== 0 && testsFailed && matched) {
+        console.log(`EXPECTED FAILURE DETECTED: ${results.failed} failing test(s) under ${mode} matching /${pattern.source}/`);
         exitCode = 0;
       } else {
-        console.log(`EXPECTATION NOT MET: the suite ${testsFailed ? 'failed, but not with the expected message' : 'did not fail'} under ${mode}`);
+        console.log(`EXPECTATION NOT MET: the suite ${testsFailed ? `failed, but no failure matches /${pattern.source}/` : 'did not fail'} under ${mode}`);
         exitCode = 1;
       }
     } else if (!results) {
       exitCode = 2;
     } else {
-      exitCode = maven.code !== 0 || testsFailed || leftovers.length ? 1 : 0;
-      console.log(exitCode === 0 ? 'RESULT: PASS' : 'RESULT: FAIL');
+      const reasons = [];
+      if (maven.code !== 0) reasons.push(`maven exit code ${maven.code}`);
+      if (testsFailed) reasons.push(`${results.failed} failed test(s)`);
+      if (leftovers.length) reasons.push('leftover records');
+      if (!contractOff) {
+        if (!coverage) reasons.push('no contract report (target/contract) - contract validation disabled? use --no-contract for comparison runs');
+        else {
+          if (coverage.contractViolations !== 0) reasons.push(`${coverage.contractViolations} contract violation(s), cleanup included`);
+          if (coverage.operationsExercised !== coverage.operations && !args['allow-partial-coverage']) {
+            reasons.push(`only ${coverage.operationsExercised}/${coverage.operations} contract operations exercised (use --allow-partial-coverage for subsets)`);
+          }
+        }
+      }
+      exitCode = reasons.length ? 1 : 0;
+      console.log(exitCode === 0 ? `RESULT: PASS${contractOff ? ' (functional assertions only; contract filter off)' : ''}` : `RESULT: FAIL (${reasons.join('; ')})`);
     }
   } finally {
     server.kill();
