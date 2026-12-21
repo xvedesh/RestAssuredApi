@@ -1,5 +1,5 @@
-// Test-only fault injection for regression proofs. Loaded by index.js ONLY when SANDBOX_FAULT is set;
-// the normal suite, README commands, Docker and CI's normal lane never set it.
+// Test-only fault and drift injection for regression proofs. Loaded by index.js ONLY when SANDBOX_FAULT or
+// CONTRACT_DRIFT is set; the normal suite, README commands, Docker and CI's normal lane set neither.
 //
 //   SANDBOX_FAULT=<name>[,<name>...]
 //

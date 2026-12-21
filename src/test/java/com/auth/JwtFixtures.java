@@ -1,13 +1,17 @@
 package com.auth;
 
-import com.utils.ConfigurationReader;
-
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Synthetic HS256 tokens built with the sandbox's own mechanism (jsonwebtoken HS256, key = JWT_SECRET of
@@ -16,9 +20,10 @@ import java.util.Base64;
  * the control case that proves the generator matches the server (otherwise "expired -> 403" would pass even
  * if every locally built token were broken).
  *
- * <p>The default key is the sandbox's public demo key (also the default in server/index.js); it signs mock
- * tokens for this local mock only and is not a credential for any real system. Override with
- * {@code -Djwt.secret} / {@code JWT_SECRET} when the server runs with a different key.</p>
+ * <p>Key lookup: {@code -Djwt.secret}, then env {@code JWT_SECRET} (scripts/run-suite.mjs generates a random key
+ * per run and passes it to both the server and Maven), then the sandbox-only default that server/index.js has
+ * contained since the baseline. That default is read from the server source, so the key exists in one place
+ * only; it signs mock tokens for this local sandbox and is not a credential for any real system.</p>
  */
 public final class JwtFixtures {
 
@@ -27,9 +32,24 @@ public final class JwtFixtures {
     private JwtFixtures() {
     }
 
+    private static final Path SERVER_SOURCE = Paths.get("server", "index.js");
+    private static final Pattern DEFAULT_KEY = Pattern.compile("process\\.env\\.JWT_SECRET\\s*\\|\\|\\s*'([0-9a-f]{32,})'");
+
     public static String sandboxSecret() {
         String configured = System.getProperty("jwt.secret", System.getenv("JWT_SECRET"));
-        return configured != null && !configured.isBlank() ? configured : ConfigurationReader.getProperty("sandboxJwtSecret");
+        if (configured != null && !configured.isBlank()) {
+            return configured;
+        }
+        try {
+            Matcher m = DEFAULT_KEY.matcher(new String(Files.readAllBytes(SERVER_SOURCE), StandardCharsets.UTF_8));
+            if (m.find()) {
+                return m.group(1);
+            }
+        } catch (IOException ignored) {
+            // fall through to the error below
+        }
+        throw new IllegalStateException("No sandbox JWT key: pass -Djwt.secret (or JWT_SECRET) with the key the sandbox runs with,"
+                + " or run from the repository root so the default can be read from " + SERVER_SOURCE);
     }
 
     /** Token valid for one more hour, signed with the sandbox key (control case). */
