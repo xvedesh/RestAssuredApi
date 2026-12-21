@@ -3,18 +3,25 @@
 ## 1) High-Level Start -> Finish Diagram
 
 ```text
-Command (mvn test OR docker compose up)
+Command (node scripts/run-suite.mjs  OR  mvn test  OR  docker compose up)
+  -> [run-suite.mjs only] start sandbox on 3200 (DB_MODE=memory), wait for POST /auth/login
   -> pom.xml (Surefire reads ${testng.suite.file})
-  -> testng.xml / testng-rerun.xml
-  -> com.runners.CukesRunner or com.runners.FailedTestRunner
+  -> testng.xml / testng-rerun.xml / testng-ai-gate.xml
+  -> com.runners.CukesRunner or com.runners.FailedTestRunner (+ com.ai.ProposalGateTest, offline)
   -> AbstractTestNGCucumberTests.scenarios() DataProvider
   -> Cucumber loads feature(s) and glue (com/step_defs)
-  -> Step methods in ClientDataStepDefs
-  -> APIMap.getApiValidator(block) -> concrete API class
-  -> BaseTest + ClientAPI perform HTTP calls + validations
-  -> Hooks.tearDown() clears thread-local state
+  -> Hooks.startScenario() seeds ScenarioContext (run seed + feature file + line)
+  -> Step methods (ClientDataStepDefs, AuthStepDefs, ResourceErrorStepDefs, StatefulStepDefs, ContractStepDefs)
+  -> APIMap.getApiValidator(block) -> ClientAPI / ResourceAPI subclasses / Fixtures
+  -> Http.call(...) -> RestAssured -> ContractFilter validates request + response against contract/openapi.yaml
+  -> Hooks.tearDown() deletes created records (reverse order) and clears thread-local state
+  -> Hooks.writeContractReport() (@AfterAll) writes target/contract/
   -> Cucumber/TestNG/Surefire write reports to target/
 ```
+
+> Sections 2-5 below describe the original framework layout (still valid). Changes made on branch
+> `feature/openapi-contract-tests` are marked "Updated"; see also `docs/quality/coverage-audit.md` and
+> `docs/demo/DEMO.md`.
 
 ## 2) Numbered Step-by-Step Flow (Start to End)
 
@@ -89,25 +96,33 @@ Command (mvn test OR docker compose up)
     Method(s): `returnBody()`, `putBody()`, `patchBody()`, `getAttributeList()`  
     What it does: Generates test data with Faker and keeps expected values in thread-local `Client`/`Address`.
 
-14. File: `src/test/java/com/api/AccountAPI.java`  
-    Class: `com.api.AccountAPI`  
-    Method(s): all `PayLoadValidator` methods (currently empty / `get()` returns `null`)  
-    What it does: Placeholder implementation for account block; currently no real API logic.
+14. File: `src/test/java/com/api/AccountAPI.java`, `PortfolioAPI.java`, `TransactionAPI.java` (Updated)  
+    Class: subclasses of `com.api.ResourceAPI`  
+    Method(s): `createParents()`, `newRecord(...)`, `replacement(...)`, `patchDelta(...)`  
+    What it does: Were empty placeholders at baseline (no request was sent). Now real CRUD: `ResourceAPI` posts a
+    seeded record (with its own parent client/account), asserts the status of every call, compares the exact
+    body, reads after write and after delete (`404 {}` and an empty filtered list).
 
-15. File: `src/test/java/com/api/PortfolioAPI.java`  
-    Class: `com.api.PortfolioAPI`  
-    Method(s): all `PayLoadValidator` methods (currently empty / `get()` returns `null`)  
-    What it does: Placeholder implementation for portfolio block; currently no real API logic.
+15. File: `src/test/java/com/api/Http.java` (Updated)  
+    Class: `com.api.Http`  
+    Method(s): `authorized()`, `anonymous()`, `unauthenticated()`, `withAuthorization(...)`,
+    `withInvalidAuthorization(...)`, `cleanup()`, `contractSelfCheck()`, `call(...)`  
+    What it does: The single HTTP entry point. Attaches `com.contract.ContractFilter` to every request
+    (disable with `-Dcontract.validate=false`). Requests that are deliberately out of contract (no token,
+    forged/expired token) are marked so that only their responses are validated.
 
-16. File: `src/test/java/com/api/TransactionAPI.java`  
-    Class: `com.api.TransactionAPI`  
-    Method(s): all `PayLoadValidator` methods (currently empty / `get()` returns `null`)  
-    What it does: Placeholder implementation for transaction block; currently no real API logic.
+16. File: `src/test/java/com/contract/*` (New)  
+    Class: `SpecOperations`, `ContractFilter`, `ContractViolation`, `ContractReport`  
+    What it does: Loads `contract/openapi.yaml` (operation allowlist), validates each interaction with the
+    Atlassian swagger-request-validator, fails the step with
+    `CONTRACT VIOLATION <METHOD> <path template> (<operationId>) -> HTTP <status>` plus expected vs actual,
+    and records operation coverage and violations for `target/contract/`.
 
-17. File: `src/test/java/com/step_defs/Hooks.java`  
+17. File: `src/test/java/com/step_defs/Hooks.java` (Updated)  
     Class: `com.step_defs.Hooks`  
-    Method(s): `tearDown()` with `@After`  
-    What it does: Clears thread-local test context after each scenario via `ClientAPI.clearThreadContext()` and `BaseTest.clearThreadContext()`.
+    Method(s): `startScenario()` (`@Before`), `tearDown()` (`@After`), `writeContractReport()` (`@AfterAll`)  
+    What it does: Seeds the per-scenario `ScenarioContext`, deletes every record the scenario created (reverse
+    order), clears thread-local state, and writes the contract coverage/violation report once per run.
 
 18. File: `src/test/java/com/utils/ConfigurationReader.java`  
     Class: `com.utils.ConfigurationReader`  
@@ -141,8 +156,8 @@ Command (mvn test OR docker compose up)
 - `pom.xml` Surefire points to suite file via `${testng.suite.file}`.
 
 ### Cucumber hooks
-- `src/test/java/com/step_defs/Hooks.java` has only `@After` hook.
-- It performs cleanup of thread-local API/auth state; no `@Before` hook exists in current repo.
+- Updated: `src/test/java/com/step_defs/Hooks.java` has `@Before(order = 0)` (seeded `ScenarioContext`),
+  `@After` (record cleanup + thread-local reset) and `@AfterAll` (contract report).
 
 ### Step definition package and bindings
 - Package: `src/test/java/com/step_defs`.
@@ -162,7 +177,11 @@ Command (mvn test OR docker compose up)
 ### Service layer
 - Contract: `PayLoadValidator`.
 - Dispatcher: `APIMap.getApiValidator(block)`.
-- Implementations: `ClientAPI` (active), `AccountAPI`/`PortfolioAPI`/`TransactionAPI` (placeholders).
+- Implementations: `ClientAPI`, and `AccountAPI`/`PortfolioAPI`/`TransactionAPI` on top of `ResourceAPI`
+  (Updated: these three were placeholders at baseline).
+- Contract layer (New): `com.contract.*`, see step 16.
+- AI proposal gate (New): `com.ai.ProposalGate` + `ProposalGateTest` (offline; checks proposal files in
+  `ai-proposals/` against the JSON schema, the operation allowlist and a local base URL).
 
 ### Utilities
 - `ConfigurationReader`: property-file loading.
@@ -176,6 +195,8 @@ Command (mvn test OR docker compose up)
   - `target/rerun.txt`
   - `target/cucumber` (PrettyReports output)
 - Surefire/TestNG writes additional reports in `target/surefire-reports`.
+- New: `target/contract/` (`operation-coverage.json/.md`, `violations.json`), `target/ai-proposals/`
+  (`gate-report.json/.md`, `prompt.md`), `target/run-suite/` (`summary.json`, `maven.log`, `server.log`).
 
 ## 4) Call Chain(s)
 
@@ -219,8 +240,9 @@ Command (mvn test OR docker compose up)
 - Credentials and auth endpoint keys are in `config.properties`.
 
 ### Run a subset (tags/groups)
-- Current tag filter for main run is hardcoded in `CukesRunner`:
-  - `@CucumberOptions(tags = "@ClientData")`.
+- Updated: the main runner selects `tags = "not @wip"` (baseline: `@ClientData`, which hid every other
+  feature). Narrow a run with `-Dcucumber.filter.tags="@Auth"` (tags: `@ClientData`, `@Auth`, `@Negative`,
+  `@Stateful`, `@Contract`).
 - To run only failed scenarios:
   - use `testng-rerun.xml` + `FailedTestRunner` reading `@target/rerun.txt`.
 - Suite selection is done via Maven property:
@@ -228,9 +250,12 @@ Command (mvn test OR docker compose up)
 
 ## Multiple Execution Paths Present
 
-1. **Main full run path**: `testng.xml -> CukesRunner -> feature files by tag`.
+1. **Main full run path**: `testng.xml -> CukesRunner -> feature files by tag` (+ offline `ProposalGateTest`).
 2. **Failed-only rerun path**: `testng-rerun.xml -> FailedTestRunner -> @target/rerun.txt`.
-3. **Execution environments**:
+3. **One-command offline lane** (New): `node scripts/run-suite.mjs` (starts/stops the sandbox itself; also
+   `--fault <name>` and `--drift <name>` regression proofs).
+4. **AI proposal gate only** (New): `testng-ai-gate.xml -> ProposalGateTest` (no sandbox needed).
+5. **Execution environments**:
    - Local Maven (`mvn test`)
    - Docker (`docker compose up ...`) using:
      - `Dockerfile` for test container (`CMD ["mvn","-q","test"]`)

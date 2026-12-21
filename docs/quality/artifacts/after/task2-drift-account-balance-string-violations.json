@@ -1,0 +1,61 @@
+[ {
+  "method" : "GET",
+  "path" : "/accounts/{id}",
+  "requestPath" : "/accounts/A123456",
+  "operationId" : "getAccount",
+  "status" : 200,
+  "findings" : [ {
+    "key" : "validation.response.body.schema.type",
+    "pointer" : "/balance",
+    "expected" : "type number",
+    "actual" : "string \"890000.00\"",
+    "validatorMessage" : "[Path '/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])"
+  } ],
+  "occurrences" : 8
+}, {
+  "method" : "POST",
+  "path" : "/accounts",
+  "requestPath" : "/accounts",
+  "operationId" : "createAccount",
+  "status" : 201,
+  "findings" : [ {
+    "key" : "validation.response.body.schema.type",
+    "pointer" : "/balance",
+    "expected" : "type number",
+    "actual" : "string \"554340.72\"",
+    "validatorMessage" : "[Path '/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])"
+  } ],
+  "occurrences" : 18
+}, {
+  "method" : "GET",
+  "path" : "/accounts",
+  "requestPath" : "/accounts",
+  "operationId" : "listAccounts",
+  "status" : 200,
+  "findings" : [ {
+    "key" : "validation.response.body.schema.type",
+    "pointer" : "/0/balance",
+    "expected" : "type number",
+    "actual" : "string \"890000.00\"",
+    "validatorMessage" : "[Path '/0/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])"
+  }, {
+    "key" : "validation.response.body.schema.type",
+    "pointer" : "/1/balance",
+    "expected" : "type number",
+    "actual" : "string \"50000.00\"",
+    "validatorMessage" : "[Path '/1/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])"
+  }, {
+    "key" : "validation.response.body.schema.type",
+    "pointer" : "/2/balance",
+    "expected" : "type number",
+    "actual" : "string \"350000.00\"",
+    "validatorMessage" : "[Path '/2/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])"
+  }, {
+    "key" : "validation.response.body.schema.type",
+    "pointer" : "/3/balance",
+    "expected" : "type number",
+    "actual" : "string \"60000.00\"",
+    "validatorMessage" : "[Path '/3/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])"
+  } ],
+  "occurrences" : 1
+} ]

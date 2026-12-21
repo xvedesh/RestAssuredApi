@@ -1,0 +1,17 @@
+Provenance: replay - Claude (coding agent), hand-authored in the 2026-12-21 session
+Accepted (pending review): 6, rejected: 6
+
+| id    | decision                | operation                      | reason                         | detail |
+|-------|-------------------------|--------------------------------|--------------------------------|--------|
+| P-001 | ACCEPTED_PENDING_REVIEW | GET /accounts/{id}             | -                              | in contract 1.0.0 as getAccount -> HTTP 404; needs independent review; fills a gap: GET /accounts/{id} 404 not exercised in the coverage report |
+| P-002 | ACCEPTED_PENDING_REVIEW | GET /transactions              | -                              | in contract 1.0.0 as listTransactions -> HTTP 200; needs independent review; fills a gap: GET /transactions 200 not exercised in the coverage report |
+| P-003 | ACCEPTED_PENDING_REVIEW | DELETE /clients/{id}           | -                              | in contract 1.0.0 as deleteClient -> HTTP 200; needs independent review; already covered: DELETE /clients/{id} 200 exercised in the coverage report |
+| P-004 | ACCEPTED_PENDING_REVIEW | POST /portfolios               | -                              | in contract 1.0.0 as createPortfolio -> HTTP 201; needs independent review; fills a gap: POST /portfolios 201 not exercised in the coverage report |
+| P-005 | REJECTED                | POST /accounts/{id}/transfer   | OPERATION_NOT_IN_SPEC          | path /accounts/{id}/transfer is not defined by contract 1.0.0; defined paths: /auth/login, /clients, /clients/{id}, /accounts, /accounts/{id}, /portfolios, /portfolios/{id}, /transactions, /transactions/{id} |
+| P-006 | REJECTED                | GET /accounts                  | BASE_URL                       | scheme must be http for the local sandbox, got https (https://sandbox.example-bank.test) |
+| P-007 | REJECTED                | DELETE /auth/login             | METHOD_NOT_DEFINED             | DELETE is not defined for /auth/login in contract 1.0.0; defined methods: [POST] |
+| P-008 | REJECTED                | PATCH /accounts/{id}           | STATUS_NOT_DOCUMENTED          | HTTP 422 is not a documented response of PATCH /accounts/{id} (updateAccount); documented: [200, 403, 404] |
+| P-009 | REJECTED                | POST /accounts                 | REQUEST_BODY_VIOLATES_CONTRACT | POST /accounts: [Path '/balance'] Instance type (string) does not match any allowed primitive type (allowed: ["integer","number"]) |
+| P-10  | REJECTED                | GET /portfolios/{id}           | SCHEMA                         | (root): object has missing required properties (["expected"]); /id: ECMA 262 regex "^P-[0-9]{3}$" does not match input string "P-10"; /intent: instance value ("exploratory") not found in enum (possible values: ["happy-path","negative","boundary","stateful","relationship","security"]); /title: string "Portfolio" is too short (length: 9, required minimum: 10) |
+| P-011 | ACCEPTED_PENDING_REVIEW | POST /auth/login               | -                              | in contract 1.0.0 as login -> HTTP 401; needs independent review; fills a gap: POST /auth/login 401 not exercised in the coverage report |
+| P-012 | ACCEPTED_PENDING_REVIEW | GET /portfolios/{id}           | -                              | in contract 1.0.0 as getPortfolio -> HTTP 403; needs independent review; fills a gap: GET /portfolios/{id} 403 not exercised in the coverage report |
