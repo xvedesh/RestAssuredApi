@@ -21,9 +21,9 @@ public class ClientAPI extends BaseTest implements PayLoadValidator {
     @Override
     public void post() {
         Client body = returnBody();
+        ScenarioContext.get().registerCreated(allClientsEndPoint, body.getId().toString()); // before the call: see Fixtures.create
         Http.ApiResponse response = Http.call(Http.authorized(), "POST", allClientsEndPoint, Json.MAPPER.valueToTree(body))
                 .expectStatus(201);
-        ScenarioContext.get().registerCreated(allClientsEndPoint, body.getId().toString());
         validatePayload(new JSONObject(response.rawBody()));
     }
 

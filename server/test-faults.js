@@ -10,6 +10,16 @@
 //   expired-token-accepted  validly signed but expired tokens are accepted
 //   list-filter-ignored     GET /<collection>?field=value ignores the filter and returns everything
 //   amount-rounding         balance/amount values are silently rounded to whole units on write
+//
+//   CONTRACT_DRIFT=<name>[,<name>...]
+//
+// Each drift is a realistic, backward-incompatible change to the RESPONSE shape (the data is stored
+// correctly; only what clients receive changes). The OpenAPI contract filter must report it with the
+// method, path template and expected vs actual value:
+//   account-balance-string      accounts: "balance" serialized as a string ("1500.00") instead of a number
+//   client-email-renamed        clients: "email" renamed to "emailAddress"
+//   transaction-create-200      POST /transactions answers 200 instead of the documented 201
+//   portfolio-content-type-text portfolios: JSON body sent with Content-Type text/plain
 const jwt = require('jsonwebtoken');
 
 const FAULTS = [
@@ -21,13 +31,28 @@ const FAULTS = [
   'amount-rounding',
 ];
 
-function parse(value) {
+const DRIFTS = [
+  'account-balance-string',
+  'client-email-renamed',
+  'transaction-create-200',
+  'portfolio-content-type-text',
+];
+
+function parseList(value, known, variable) {
   const names = String(value || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const unknown = names.filter((n) => !FAULTS.includes(n));
+  const unknown = names.filter((n) => !known.includes(n));
   if (unknown.length) {
-    throw new Error(`Unknown SANDBOX_FAULT ${unknown.join(', ')} (known: ${FAULTS.join(', ')})`);
+    throw new Error(`Unknown ${variable} ${unknown.join(', ')} (known: ${known.join(', ')})`);
   }
   return new Set(names);
+}
+
+function parse(value) {
+  return parseList(value, FAULTS, 'SANDBOX_FAULT');
+}
+
+function parseDrift(value) {
+  return parseList(value, DRIFTS, 'CONTRACT_DRIFT');
 }
 
 // Installed BEFORE the auth middleware (faults that weaken authentication).
@@ -89,4 +114,37 @@ function installBeforeRouter(server, router, faults) {
   }
 }
 
-module.exports = { FAULTS, parse, installBeforeAuth, installBeforeRouter };
+// Wraps json-server's router.render (the single place every routed response is sent from). Works on a deep
+// copy: res.locals.data can be the live database object, which must never be mutated.
+function installDrift(router, drifts) {
+  if (!drifts.size) return;
+  const render = router.render;
+  router.render = (req, res) => {
+    const collection = new URL(req.originalUrl, 'http://sandbox').pathname.split('/')[1];
+    const ok = res.statusCode < 400;
+    const reshape = (fn) => {
+      const data = JSON.parse(JSON.stringify(res.locals.data));
+      res.locals.data = Array.isArray(data) ? data.map(fn) : fn(data);
+    };
+    if (ok && collection === 'accounts' && drifts.has('account-balance-string')) {
+      reshape((a) => (a && typeof a.balance === 'number' ? { ...a, balance: a.balance.toFixed(2) } : a));
+    }
+    if (ok && collection === 'clients' && drifts.has('client-email-renamed')) {
+      reshape((c) => {
+        if (!c || !('email' in c)) return c;
+        const { email, ...rest } = c;
+        return { ...rest, emailAddress: email };
+      });
+    }
+    if (collection === 'transactions' && req.method === 'POST' && res.statusCode === 201 && drifts.has('transaction-create-200')) {
+      res.status(200);
+    }
+    if (ok && collection === 'portfolios' && drifts.has('portfolio-content-type-text')) {
+      res.type('text/plain').send(JSON.stringify(res.locals.data));
+      return;
+    }
+    render(req, res);
+  };
+}
+
+module.exports = { FAULTS, DRIFTS, parse, parseDrift, installBeforeAuth, installBeforeRouter, installDrift };

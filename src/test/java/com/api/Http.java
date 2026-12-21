@@ -1,41 +1,61 @@
 package com.api;
 
+import com.contract.ContractFilter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.utils.Json;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 
 import java.util.List;
-import java.util.function.Consumer;
 
 import static io.restassured.RestAssured.given;
 
 /**
- * Thin HTTP layer shared by all resource APIs: one place for base URI, auth header, logging and
- * request customizers (the contract validator is attached through {@link #registerCustomizer}).
- * Every call returns an {@link ApiResponse} whose assertions name the method + path template, so a failure
- * reads "PUT /accounts/{id} expected HTTP 200 but was 404".
+ * Thin HTTP layer shared by all resource APIs: one place for base URI, auth header, logging and the OpenAPI
+ * contract filter ({@link ContractFilter}), which validates every request/response against
+ * contract/openapi.yaml. Every call returns an {@link ApiResponse} whose assertions name the method + path
+ * template, so a failure reads "PUT /accounts/{id} expected HTTP 200 but was 404".
  */
 public final class Http {
 
     private static final boolean LOG_ALL = Boolean.parseBoolean(System.getProperty("http.log", "false"));
-    private static final List<Consumer<RequestSpecification>> CUSTOMIZERS = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private Http() {
     }
 
-    /** Lets optional layers (e.g. OpenAPI contract validation) decorate every request. */
-    public static void registerCustomizer(Consumer<RequestSpecification> customizer) {
-        CUSTOMIZERS.add(customizer);
+    /**
+     * @param requestInContract false only for deliberately invalid requests (missing or forged credentials):
+     *                          their responses are still contract-validated, the request is not.
+     */
+    private static RequestSpecification base(boolean requestInContract) {
+        return base(ContractFilter.forRequest(requestInContract));
     }
 
-    private static RequestSpecification base() {
+    private static RequestSpecification base(ContractFilter contractFilter) {
         RequestSpecification spec = given().baseUri(BaseTest.baseURI).contentType("application/json");
         if (LOG_ALL) {
             spec.log().all();
         }
-        CUSTOMIZERS.forEach(c -> c.accept(spec));
+        if (ContractFilter.enabled()) {
+            spec.filter(contractFilter);
+        }
         return spec;
+    }
+
+    /** Authorized request for After-hook cleanup: contract-validated, not counted as operation coverage. */
+    public static RequestSpecification cleanup() {
+        if (!BaseTest.hasToken()) {
+            BaseTest.generateToken();
+        }
+        return base(ContractFilter.forCleanup()).header("Authorization", BaseTest.bearerToken());
+    }
+
+    /** Authorized request whose contract violations are not reported (oracle self-check scenarios only). */
+    public static RequestSpecification contractSelfCheck() {
+        if (!BaseTest.hasToken()) {
+            BaseTest.generateToken();
+        }
+        return base(ContractFilter.forSelfCheck()).header("Authorization", BaseTest.bearerToken());
     }
 
     /** Request carrying the scenario's bearer token (obtained through POST /auth/login). */
@@ -43,17 +63,27 @@ public final class Http {
         if (!BaseTest.hasToken()) {
             BaseTest.generateToken();
         }
-        return base().header("Authorization", BaseTest.bearerToken());
+        return base(true).header("Authorization", BaseTest.bearerToken());
     }
 
-    /** Request without an Authorization header. */
+    /** Request without an Authorization header to an operation that needs none (POST /auth/login). */
     public static RequestSpecification anonymous() {
-        return base();
+        return base(true);
     }
 
-    /** Request with an explicit Authorization header value (synthetic token fixtures). */
+    /** Request without an Authorization header to a protected operation (expected 403; out of contract). */
+    public static RequestSpecification unauthenticated() {
+        return base(false);
+    }
+
+    /** Request with an explicit, well-formed bearer header (in contract, e.g. a token from login). */
     public static RequestSpecification withAuthorization(String headerValue) {
-        return base().header("Authorization", headerValue);
+        return base(true).header("Authorization", headerValue);
+    }
+
+    /** Request with a deliberately invalid Authorization header (expired, forged, malformed; out of contract). */
+    public static RequestSpecification withInvalidAuthorization(String headerValue) {
+        return base(false).header("Authorization", headerValue);
     }
 
     public static ApiResponse call(RequestSpecification spec, String method, String pathTemplate,

@@ -1,0 +1,54 @@
+{
+  "note": "Human labels for the replay fixture, kept separate from the proposals so the gate never sees the expected outcome. Reason codes: SCHEMA, BASE_URL, OPERATION_NOT_IN_SPEC, METHOD_NOT_DEFINED, STATUS_NOT_DOCUMENTED, REQUEST_BODY_VIOLATES_CONTRACT. ACCEPTED_PENDING_REVIEW means 'not provably wrong for the contract'; a person still reviews every accepted intent.",
+  "fixture": "ai-proposals/fixtures/replay-2026-12-21.json",
+  "decisions": {
+    "P-001": {
+      "decision": "ACCEPTED_PENDING_REVIEW"
+    },
+    "P-002": {
+      "decision": "ACCEPTED_PENDING_REVIEW"
+    },
+    "P-003": {
+      "decision": "ACCEPTED_PENDING_REVIEW"
+    },
+    "P-004": {
+      "decision": "ACCEPTED_PENDING_REVIEW"
+    },
+    "P-005": {
+      "decision": "REJECTED",
+      "reason": "OPERATION_NOT_IN_SPEC",
+      "why": "made-up endpoint: the sandbox has no transfer operation"
+    },
+    "P-006": {
+      "decision": "REJECTED",
+      "reason": "BASE_URL",
+      "why": "remote host instead of the local sandbox"
+    },
+    "P-007": {
+      "decision": "REJECTED",
+      "reason": "METHOD_NOT_DEFINED",
+      "why": "/auth/login exists, but only POST is defined"
+    },
+    "P-008": {
+      "decision": "REJECTED",
+      "reason": "STATUS_NOT_DOCUMENTED",
+      "why": "the sandbox has no field validation; 422 is not a documented response"
+    },
+    "P-009": {
+      "decision": "REJECTED",
+      "reason": "REQUEST_BODY_VIOLATES_CONTRACT",
+      "why": "example body breaks AccountWrite (balance must be a number)"
+    },
+    "P-10": {
+      "decision": "REJECTED",
+      "reason": "SCHEMA",
+      "why": "malformed: id pattern, title length, unknown intent, missing expected outcome"
+    },
+    "P-011": {
+      "decision": "ACCEPTED_PENDING_REVIEW"
+    },
+    "P-012": {
+      "decision": "ACCEPTED_PENDING_REVIEW"
+    }
+  }
+}

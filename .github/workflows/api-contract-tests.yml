@@ -1,0 +1,110 @@
+# Offline API lane: starts the json-server sandbox (in-memory DB, port 3200) with a readiness check, runs the
+# Cucumber/TestNG suite with OpenAPI contract validation on every request, runs the offline AI proposal gate,
+# and uploads the reports. A second job seeds response drift on the server and requires the contract layer
+# to fail the build for it. No secrets are used; no job calls an AI model.
+name: api-contract-tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-contract-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-suite:
+    name: Offline suite (sandbox + contract + AI gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install sandbox dependencies
+        run: npm ci --prefix server
+
+      - name: Run the suite against the sandbox (port 3200, in-memory DB)
+        # Starts the server, waits for POST /auth/login, runs ./mvnw clean test, checks for leftover records,
+        # stops the server. Exit code: 0 pass, 1 test failures, 2 infrastructure problem.
+        run: node scripts/run-suite.mjs --port 3200
+
+      - name: Publish operation coverage
+        if: always()
+        run: |
+          if [ -f target/contract/operation-coverage.md ]; then cat target/contract/operation-coverage.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f target/ai-proposals/gate-report.md ]; then { echo; echo '## AI proposal gate (replay fixture)'; echo; cat target/ai-proposals/gate-report.md; } >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-suite-reports
+          if-no-files-found: warn
+          path: |
+            target/run-suite/
+            target/contract/
+            target/ai-proposals/
+            target/surefire-reports/testng-results.xml
+            target/cucumber.json
+
+  drift-check:
+    name: Seeded response drift must fail (${{ matrix.drift }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        drift:
+          - account-balance-string
+          - client-email-renamed
+          - transaction-create-200
+          - portfolio-content-type-text
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install sandbox dependencies
+        run: npm ci --prefix server
+
+      - name: Run the suite against a drifted sandbox (expected failure)
+        # CONTRACT_DRIFT is a test-only server switch. --expect-drift exits 0 only if the suite failed AND the
+        # contract filter reported violations; the console lists method, path template, expected vs actual.
+        run: node scripts/run-suite.mjs --port 3200 --drift ${{ matrix.drift }} --expect-drift
+
+      - name: Upload drift reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drift-${{ matrix.drift }}
+          if-no-files-found: warn
+          path: |
+            target/run-suite/
+            target/contract/

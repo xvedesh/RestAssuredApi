@@ -149,10 +149,8 @@ public class StatefulStepDefs {
         body.set(field, boundaryValue(value));
         ScenarioContext.get().put("resource", resource);
         ScenarioContext.get().put("sent", body);
+        ScenarioContext.get().registerCreated(resource.collection(), body.get("id").asText()); // see Fixtures.create
         Http.ApiResponse response = Http.call(Http.authorized(), "POST", resource.collection(), body);
-        if (response.status() == 201) {
-            ScenarioContext.get().registerCreated(resource.collection(), body.get("id").asText());
-        }
         CommonStepDefs.remember(response);
     }
 
@@ -192,10 +190,8 @@ public class StatefulStepDefs {
         for (int i = 0; i < count; i++) {
             ObjectNode account = TestData.account(TestData.newId("ACC"), clientId);
             account.put("balance", seededBoundaryAmount(r));
+            ScenarioContext.get().registerCreated("/accounts", account.get("id").asText()); // see Fixtures.create
             Http.ApiResponse response = Http.call(Http.authorized(), "POST", "/accounts", account);
-            if (response.status() == 201) {
-                ScenarioContext.get().registerCreated("/accounts", account.get("id").asText());
-            }
             List<String> diffs = Json.diff(account, response.status() == 201 ? response.json() : Json.object());
             if (response.status() != 201 || !diffs.isEmpty()) {
                 failures.add("#" + i + " balance=" + account.get("balance") + " -> HTTP " + response.status() + " " + diffs);
@@ -251,8 +247,8 @@ public class StatefulStepDefs {
                     case "create": {
                         ObjectNode account = TestData.account(TestData.newId("ACC"), clientId);
                         id = account.get("id").asText();
+                        ScenarioContext.get().registerCreated("/accounts", id); // see Fixtures.create
                         Http.call(Http.authorized(), "POST", "/accounts", account).expectStatus(201).expectBody(account);
-                        ScenarioContext.get().registerCreated("/accounts", id);
                         model.put(id, account);
                         break;
                     }

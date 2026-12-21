@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Test-case intent proposals for the RestAssured API sandbox",
+  "description": "Structured output an AI helper (or a human) must produce. Proposals are intents, not code: the gate validates them against this schema, the OpenAPI operation allowlist and the local base URL, and accepted intents still need independent human review before anyone writes a test.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "provenance", "inputs", "proposals"],
+  "properties": {
+    "schemaVersion": { "enum": ["1.0"] },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "author", "createdAt", "note"],
+      "properties": {
+        "mode": { "enum": ["replay", "live"] },
+        "author": { "type": "string", "minLength": 3 },
+        "model": { "type": ["string", "null"] },
+        "createdAt": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}" },
+        "note": { "type": "string" }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["specPath", "specVersion", "coverageReport"],
+      "properties": {
+        "specPath": { "type": "string" },
+        "specVersion": { "type": "string" },
+        "coverageReport": { "type": "string" }
+      }
+    },
+    "proposals": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "object" }
+    }
+  },
+  "definitions": {
+    "proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "intent", "operation", "baseUrl", "auth", "expected", "rationale"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^P-[0-9]{3}$" },
+        "title": { "type": "string", "minLength": 10, "maxLength": 160 },
+        "intent": { "enum": ["happy-path", "negative", "boundary", "stateful", "relationship", "security"] },
+        "operation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path"],
+          "properties": {
+            "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+            "path": { "type": "string", "pattern": "^/" }
+          }
+        },
+        "baseUrl": { "type": "string", "minLength": 1 },
+        "auth": { "enum": ["bearer", "none", "expired-token", "wrong-key-token"] },
+        "preconditions": { "type": "array", "items": { "type": "string" } },
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pathParams": { "type": "object", "additionalProperties": { "type": "string" } },
+            "query": { "type": "object", "additionalProperties": { "type": "string" } },
+            "body": {}
+          }
+        },
+        "expected": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "assertions"],
+          "properties": {
+            "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+            "assertions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 5 } }
+          }
+        },
+        "rationale": { "type": "string", "minLength": 10 },
+        "coverageGap": { "type": "string" }
+      }
+    }
+  }
+}

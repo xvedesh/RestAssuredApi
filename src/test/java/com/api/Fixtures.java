@@ -17,8 +17,10 @@ public final class Fixtures {
 
     /** POST + assert 201 and exact echo; registers the record for cleanup. */
     public static ObjectNode create(String collection, ObjectNode body) {
-        Http.call(Http.authorized(), "POST", collection, body).expectStatus(201).expectBody(body);
+        // Registered before the call: a POST that succeeds server-side but fails an assertion (or the contract
+        // filter) must still be cleaned up. Cleanup tolerates 404 for records that were never created.
         ScenarioContext.get().registerCreated(collection, body.get("id").asText());
+        Http.call(Http.authorized(), "POST", collection, body).expectStatus(201).expectBody(body);
         return body;
     }
 
@@ -41,7 +43,7 @@ public final class Fixtures {
     /** Best-effort cleanup used by the @After hook; not an assertion (404 = already gone). */
     public static void deleteQuietly(String collection, String id) {
         try {
-            int status = Http.call(Http.authorized(), "DELETE", collection + "/{id}", null, id).status();
+            int status = Http.call(Http.cleanup(), "DELETE", collection + "/{id}", null, id).status();
             if (status != 200 && status != 404) {
                 System.err.println("[cleanup] DELETE " + collection + "/" + id + " returned HTTP " + status);
             }

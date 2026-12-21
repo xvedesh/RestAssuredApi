@@ -56,7 +56,7 @@ public class AuthStepDefs {
 
     @When("I send {string} to {string} without a token")
     public void i_send_to_without_a_token(String method, String path) {
-        CommonStepDefs.remember(Http.call(Http.anonymous(), method, path, bodyFor(method, path)));
+        CommonStepDefs.remember(Http.call(Http.unauthenticated(), method, path, bodyFor(method, path)));
     }
 
     @Then("{string} still has the remembered state")
@@ -71,6 +71,7 @@ public class AuthStepDefs {
     @When("I send {string} to {string} with {string}")
     public void i_send_to_with(String method, String path, String tokenCase) {
         String header;
+        boolean inContract = false;
         switch (tokenCase) {
             case "an expired token signed with the sandbox key":
                 header = "Bearer " + JwtFixtures.expiredToken("user1");
@@ -86,11 +87,13 @@ public class AuthStepDefs {
                 break;
             case "a valid locally signed token":
                 header = "Bearer " + JwtFixtures.validToken("user1");
+                inContract = true;
                 break;
             default:
                 throw new IllegalArgumentException("Unknown token case: " + tokenCase);
         }
-        CommonStepDefs.remember(Http.call(Http.withAuthorization(header), method, path, bodyFor(method, path)));
+        CommonStepDefs.remember(Http.call(inContract ? Http.withAuthorization(header) : Http.withInvalidAuthorization(header),
+                method, path, bodyFor(method, path)));
     }
 
     /** "{new}" becomes a fresh id that has never been created; the POST body below uses the same id. */

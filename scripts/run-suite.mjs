@@ -6,10 +6,16 @@
 //   node scripts/run-suite.mjs                         normal run (expected green)
 //   node scripts/run-suite.mjs --fault delete-noop --expect-failure
 //                                                       regression proof: the suite must FAIL on a seeded server fault
+//   node scripts/run-suite.mjs --drift account-balance-string
+//                                                       seeded response drift: exits 1 and prints every contract
+//                                                       violation (method, path template, expected vs actual)
+//   node scripts/run-suite.mjs --drift account-balance-string --expect-drift
+//                                                       CI form of the same run: exit 0 only if the suite failed AND
+//                                                       the contract filter reported the drift
 //   options: --port <n> (default $PORT or 3200)  --seed <n>  --mvn "<extra maven args>"
 //
-// Exit codes: 0 success (or, with --expect-failure, the expected failure was detected); 1 test failures /
-// expectation not met; 2 infrastructure problem (port busy, server not ready, build error).
+// Exit codes: 0 success (or, with --expect-failure/--expect-drift, the expected failure was detected); 1 test
+// failures / expectation not met; 2 infrastructure problem (port busy, server not ready, build error).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -95,6 +101,19 @@ function runMaven(extraArgs) {
 }
 
 /** Totals and failures from TestNG's XML report (runner output, not grep of logs). */
+/** Distinct contract violations written by the contract filter (target/contract/violations.json). */
+function readContractViolations() {
+  const file = join(ROOT, 'target', 'contract', 'violations.json');
+  if (!existsSync(file)) return null;
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+function readContractCoverage() {
+  const file = join(ROOT, 'target', 'contract', 'operation-coverage.json');
+  if (!existsSync(file)) return null;
+  return JSON.parse(readFileSync(file, 'utf8')).summary;
+}
+
 function readTestngResults() {
   const file = join(ROOT, 'target', 'surefire-reports', 'testng-results.xml');
   if (!existsSync(file)) return null;
@@ -108,7 +127,7 @@ function readTestngResults() {
     const message = (m[1].match(/<message>\s*<!\[CDATA\[([\s\S]*?)\]\]>/) || [])[1] || '';
     failures.push({ scenario: (params[0] || '').replace(/^"|"$/g, ''), message: message.trim() });
   }
-  return { total: attr('total'), passed: attr('passed'), failed: attr('failed'), skipped: attr('skipped'), failures };
+  return { total: attr('total'), passed: attr('passed'), failed: attr('failed'), skipped: attr('skipped'), ignored: attr('ignored'), failures };
 }
 
 async function main() {
@@ -139,13 +158,17 @@ async function main() {
     const extra = typeof args.mvn === 'string' ? args.mvn.split(/\s+/).filter(Boolean) : [];
     // Never summarize a stale report from an earlier run if this build fails before the tests.
     rmSync(join(ROOT, 'target', 'surefire-reports'), { recursive: true, force: true });
+    rmSync(join(ROOT, 'target', 'contract'), { recursive: true, force: true });
     const maven = await runMaven(extra);
     const after = await recordCounts(await waitReady(5000));
     const results = readTestngResults();
+    const violations = readContractViolations();
+    const coverage = readContractCoverage();
     mkdirSync(outDir, { recursive: true });
 
     const leftovers = Object.keys(before).filter((k) => before[k] !== after[k]).map((k) => `${k}: ${before[k]} -> ${after[k]}`);
-    const summary = { mode, baseUrl, seed, mavenExitCode: maven.code, results, recordCountsBefore: before, recordCountsAfter: after, leftovers };
+    const summary = { mode, baseUrl, seed, mavenExitCode: maven.code, results, contractCoverage: coverage,
+      contractViolations: violations, recordCountsBefore: before, recordCountsAfter: after, leftovers };
     writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
     writeFileSync(join(outDir, 'maven.log'), maven.output);
 
@@ -154,18 +177,47 @@ async function main() {
     console.log(`sandbox         : ${baseUrl} (in-memory DB, started and stopped by this script)`);
     console.log(`seed            : ${seed}`);
     if (results) {
-      console.log(`TestNG results  : total=${results.total} passed=${results.passed} failed=${results.failed} skipped=${results.skipped}`);
+      console.log(`TestNG results  : total=${results.total} passed=${results.passed} failed=${results.failed} skipped=${results.skipped}`
+        + ` ignored=${results.ignored}${results.ignored ? ' (excluded by the suite file, e.g. opt-in tests)' : ''}`);
       for (const f of results.failures.slice(0, 10)) {
         console.log(`  FAILED: ${f.scenario}\n          ${f.message.split('\n').slice(0, 4).join('\n          ')}`);
       }
     } else {
       console.log('TestNG results  : <missing target/surefire-reports/testng-results.xml - build did not reach the tests>');
     }
+    if (coverage) {
+      console.log(`contract        : operations ${coverage.operationsExercised}/${coverage.operations}, documented responses `
+        + `${coverage.documentedResponsesExercised}/${coverage.documentedResponses}, requests ${coverage.requests}, `
+        + `outside spec ${coverage.requestsOutsideSpec}, violations ${coverage.contractViolations}`);
+    } else {
+      console.log('contract        : <no target/contract report - contract validation disabled or build failed>');
+    }
+    if (violations && violations.length) {
+      console.log(`contract violations (${violations.length} distinct):`);
+      for (const v of violations) {
+        console.log(`  ${v.method} ${v.path} (${v.operationId}) -> HTTP ${v.status}  [${v.occurrences}x]`);
+        for (const f of v.findings.slice(0, 4)) {
+          console.log(`      ${f.pointer || '(response)'}: expected ${f.expected}, actual ${f.actual}`);
+        }
+        if (v.findings.length > 4) {
+          console.log(`      ... ${v.findings.length - 4} more finding(s) in target/contract/violations.json`);
+        }
+      }
+    }
     console.log(`leftover records: ${leftovers.length ? leftovers.join('; ') : 'none (every created record was cleaned up)'}`);
     console.log(`maven exit code : ${maven.code}`);
 
     const testsFailed = results && results.failed > 0;
-    if (args['expect-failure']) {
+    if (args['expect-drift']) {
+      const reported = violations && violations.length > 0;
+      if (maven.code !== 0 && testsFailed && reported) {
+        console.log(`EXPECTED DRIFT DETECTED: ${results.failed} failing test(s), ${violations.length} distinct contract violation(s) under ${mode}`);
+        exitCode = 0;
+      } else {
+        console.log(`EXPECTATION NOT MET: ${reported ? 'violations reported but the build did not fail' : 'no contract violation reported'} under ${mode}`);
+        exitCode = 1;
+      }
+    } else if (args['expect-failure']) {
       const pattern = typeof args['expect-match'] === 'string' ? new RegExp(args['expect-match']) : null;
       const matched = !pattern || (results && results.failures.some((f) => pattern.test(f.message) || pattern.test(f.scenario)));
       if (maven.code !== 0 && testsFailed && matched) {

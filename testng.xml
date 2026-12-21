@@ -5,4 +5,15 @@
             <class name="com.runners.CukesRunner"/>
         </classes>
     </test>
+    <!-- Offline: needs no sandbox and makes no network or model call. -->
+    <test name="AI proposal gate">
+        <classes>
+            <class name="com.ai.ProposalGateTest">
+                <methods>
+                    <!-- opt-in only, see testng-ai-gate.xml -->
+                    <exclude name="gatesAnExternalProposalsFileWhenOptedIn"/>
+                </methods>
+            </class>
+        </classes>
+    </test>
 </suite>

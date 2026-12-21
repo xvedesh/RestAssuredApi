@@ -13,8 +13,9 @@ const jwt = require('jsonwebtoken');
 //                           so test runs never mutate the checked-in seed file
 //   JWT_SECRET  HMAC key used to sign/verify mock tokens      (default: the original demo key)
 //
-// Test-only switch (never set by the normal suite): SANDBOX_FAULT=<fault>[,...] injects a server defect
-// for regression proofs - see test-faults.js.
+// Test-only switches (never set by the normal suite), see test-faults.js:
+//   SANDBOX_FAULT=<fault>[,...]   injects a server defect (regression proofs for the functional suite)
+//   CONTRACT_DRIFT=<drift>[,...]  changes the response shape (regression proofs for the OpenAPI contract)
 // ---------------------------------------------------------------------------
 const PORT = Number(process.env.PORT || 3000);
 const DB_MODE = (process.env.DB_MODE || 'file').toLowerCase();
@@ -30,8 +31,12 @@ const router = DB_MODE === 'memory'
   ? jsonServer.router(JSON.parse(fs.readFileSync(SEED_FILE, 'utf8')))
   : jsonServer.router('clients.json'); // legacy: file next to the working directory, written in place
 const middlewares = jsonServer.defaults();
-const testFaults = process.env.SANDBOX_FAULT ? require('./test-faults') : null;
+const testFaults = process.env.SANDBOX_FAULT || process.env.CONTRACT_DRIFT ? require('./test-faults') : null;
 const activeFaults = testFaults ? testFaults.parse(process.env.SANDBOX_FAULT) : new Set();
+const activeDrift = testFaults ? testFaults.parseDrift(process.env.CONTRACT_DRIFT) : new Set();
+if (testFaults) {
+  testFaults.installDrift(router, activeDrift);
+}
 
 // Secret key for JWT signing and encryption (sandbox-only demo key; override with JWT_SECRET)
 const SECRET_KEY = process.env.JWT_SECRET || '36bc4058ddcb5b7d71a2c9a1700bc1f467910e032c3891143eb0ae489f3c0289';
@@ -128,6 +133,9 @@ const httpServer = server.listen(PORT, () => {
   console.log(`JSON Server is running with mock authentication on port ${PORT} (DB_MODE=${DB_MODE})`);
   if (activeFaults.size) {
     console.log(`TEST-ONLY SANDBOX_FAULT active: ${[...activeFaults].join(', ')}`);
+  }
+  if (activeDrift.size) {
+    console.log(`TEST-ONLY CONTRACT_DRIFT active: ${[...activeDrift].join(', ')}`);
   }
 });
 

@@ -5,10 +5,15 @@ import com.api.ClientAPI;
 import com.api.Fixtures;
 import com.api.ResourceAPI;
 import com.context.ScenarioContext;
+import com.contract.ContractFilter;
+import com.contract.ContractReport;
 import io.cucumber.java.After;
+import io.cucumber.java.AfterAll;
 import io.cucumber.java.Before;
 import io.cucumber.java.Scenario;
 
+import java.io.IOException;
+import java.nio.file.Paths;
 import java.util.Deque;
 
 public class Hooks {
@@ -39,6 +44,14 @@ public class Hooks {
             ResourceAPI.clearThreadContext();
             BaseTest.clearThreadContext();
             ScenarioContext.clear();
+        }
+    }
+
+    /** Writes target/contract/operation-coverage.{json,md} and violations.json once per run. */
+    @AfterAll
+    public static void writeContractReport() throws IOException {
+        if (ContractFilter.enabled()) {
+            ContractReport.write(Paths.get("target", "contract"));
         }
     }
 }

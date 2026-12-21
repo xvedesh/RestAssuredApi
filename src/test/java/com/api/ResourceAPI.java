@@ -59,8 +59,8 @@ public abstract class ResourceAPI implements PayLoadValidator {
         s.parents = createParents();
         s.id = TestData.newId(idPrefix());
         ObjectNode body = newRecord(s.id, s.parents);
+        ScenarioContext.get().registerCreated(collection(), s.id); // before the call: see Fixtures.create
         Http.call(Http.authorized(), "POST", collection(), body).expectStatus(201).expectBody(body);
-        ScenarioContext.get().registerCreated(collection(), s.id);
         s.expected = body;
         STATE.get().put(collection(), s);
     }
