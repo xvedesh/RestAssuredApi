@@ -1,0 +1,11 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd" >
+<!-- The AI proposal gate on its own: no sandbox, no network, no model call.
+     ./mvnw test -Dtestng.suite.file=testng-ai-gate.xml
+     ./mvnw test -Dtestng.suite.file=testng-ai-gate.xml -Dai.proposals.file=<proposals.json>   (opt-in external file) -->
+<suite name="AI Proposal Gate" parallel="false">
+    <test name="AI proposal gate">
+        <classes>
+            <class name="com.ai.ProposalGateTest"/>
+        </classes>
+    </test>
+</suite>

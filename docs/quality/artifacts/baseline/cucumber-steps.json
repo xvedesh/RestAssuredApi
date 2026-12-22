@@ -1,0 +1,146 @@
+[
+ {
+  "scenario": "As a User I should be able to retrieve client's data",
+  "line": 14,
+  "steps": [
+   {
+    "step": "Given I send POST request to get Authorization Token",
+    "status": "passed",
+    "durationMs": 2352.4
+   },
+   {
+    "step": "Then I send POST request to create new \"client\" data",
+    "status": "passed",
+    "durationMs": 365.2
+   },
+   {
+    "step": "Then I send GET request to \"client\" data service, and validate created data",
+    "status": "passed",
+    "durationMs": 96.6
+   },
+   {
+    "step": "Then I send PUT request to update  crated \"client\" data and validate updated data",
+    "status": "passed",
+    "durationMs": 55.1
+   },
+   {
+    "step": "Then I send PATCH request to update created \"client\" data and validate updated data",
+    "status": "passed",
+    "durationMs": 76.9
+   },
+   {
+    "step": "Then I send DELETE request to delete created \"client\" data validate data removal",
+    "status": "passed",
+    "durationMs": 33.5
+   }
+  ]
+ },
+ {
+  "scenario": "As a User I should be able to retrieve client's data",
+  "line": 15,
+  "steps": [
+   {
+    "step": "Given I send POST request to get Authorization Token",
+    "status": "passed",
+    "durationMs": 2352.4
+   },
+   {
+    "step": "Then I send POST request to create new \"account\" data",
+    "status": "passed",
+    "durationMs": 14.0
+   },
+   {
+    "step": "Then I send GET request to \"account\" data service, and validate created data",
+    "status": "passed",
+    "durationMs": 0.5
+   },
+   {
+    "step": "Then I send PUT request to update  crated \"account\" data and validate updated data",
+    "status": "passed",
+    "durationMs": 0.0
+   },
+   {
+    "step": "Then I send PATCH request to update created \"account\" data and validate updated data",
+    "status": "passed",
+    "durationMs": 0.5
+   },
+   {
+    "step": "Then I send DELETE request to delete created \"account\" data validate data removal",
+    "status": "passed",
+    "durationMs": 0.5
+   }
+  ]
+ },
+ {
+  "scenario": "As a User I should be able to retrieve client's data",
+  "line": 16,
+  "steps": [
+   {
+    "step": "Given I send POST request to get Authorization Token",
+    "status": "passed",
+    "durationMs": 2352.4
+   },
+   {
+    "step": "Then I send POST request to create new \"portfolio\" data",
+    "status": "passed",
+    "durationMs": 14.0
+   },
+   {
+    "step": "Then I send GET request to \"portfolio\" data service, and validate created data",
+    "status": "passed",
+    "durationMs": 0.5
+   },
+   {
+    "step": "Then I send PUT request to update  crated \"portfolio\" data and validate updated data",
+    "status": "passed",
+    "durationMs": 0.0
+   },
+   {
+    "step": "Then I send PATCH request to update created \"portfolio\" data and validate updated data",
+    "status": "passed",
+    "durationMs": 0.0
+   },
+   {
+    "step": "Then I send DELETE request to delete created \"portfolio\" data validate data removal",
+    "status": "passed",
+    "durationMs": 0.5
+   }
+  ]
+ },
+ {
+  "scenario": "As a User I should be able to retrieve client's data",
+  "line": 17,
+  "steps": [
+   {
+    "step": "Given I send POST request to get Authorization Token",
+    "status": "passed",
+    "durationMs": 2352.4
+   },
+   {
+    "step": "Then I send POST request to create new \"transaction\" data",
+    "status": "passed",
+    "durationMs": 14.0
+   },
+   {
+    "step": "Then I send GET request to \"transaction\" data service, and validate created data",
+    "status": "passed",
+    "durationMs": 0.0
+   },
+   {
+    "step": "Then I send PUT request to update  crated \"transaction\" data and validate updated data",
+    "status": "passed",
+    "durationMs": 0.5
+   },
+   {
+    "step": "Then I send PATCH request to update created \"transaction\" data and validate updated data",
+    "status": "passed",
+    "durationMs": 0.5
+   },
+   {
+    "step": "Then I send DELETE request to delete created \"transaction\" data validate data removal",
+    "status": "passed",
+    "durationMs": 0.0
+   }
+  ]
+ }
+]

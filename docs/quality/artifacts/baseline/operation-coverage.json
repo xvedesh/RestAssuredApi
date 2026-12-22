@@ -1,0 +1,415 @@
+{
+  "generatedBy": "docs/quality/artifacts/baseline/derive_operation_coverage.py (log-derived; baseline had no instrumentation)",
+  "run": "baseline 79ef951, local, ./mvnw clean test against the unmodified server on port 3200",
+  "spec": {
+    "path": "contract/openapi.yaml",
+    "version": "1.0.0"
+  },
+  "summary": {
+    "operations": 25,
+    "operationsExercised": 6,
+    "documentedResponses": 70,
+    "documentedResponsesExercised": 6,
+    "requests": 11,
+    "requestsOutsideSpec": 0
+  },
+  "operations": [
+    {
+      "operationId": "login",
+      "method": "POST",
+      "path": "/auth/login",
+      "documentedStatuses": [
+        "200",
+        "401"
+      ],
+      "observedStatuses": {
+        "200": 4
+      },
+      "missingStatuses": [
+        "401"
+      ]
+    },
+    {
+      "operationId": "listClients",
+      "method": "GET",
+      "path": "/clients",
+      "documentedStatuses": [
+        "200",
+        "403"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403"
+      ]
+    },
+    {
+      "operationId": "createClient",
+      "method": "POST",
+      "path": "/clients",
+      "documentedStatuses": [
+        "201",
+        "403",
+        "409"
+      ],
+      "observedStatuses": {
+        "201": 1
+      },
+      "missingStatuses": [
+        "403",
+        "409"
+      ]
+    },
+    {
+      "operationId": "getClient",
+      "method": "GET",
+      "path": "/clients/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {
+        "200": 3
+      },
+      "missingStatuses": [
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "replaceClient",
+      "method": "PUT",
+      "path": "/clients/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {
+        "200": 1
+      },
+      "missingStatuses": [
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "updateClient",
+      "method": "PATCH",
+      "path": "/clients/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {
+        "200": 1
+      },
+      "missingStatuses": [
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "deleteClient",
+      "method": "DELETE",
+      "path": "/clients/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {
+        "200": 1
+      },
+      "missingStatuses": [
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "listAccounts",
+      "method": "GET",
+      "path": "/accounts",
+      "documentedStatuses": [
+        "200",
+        "403"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403"
+      ]
+    },
+    {
+      "operationId": "createAccount",
+      "method": "POST",
+      "path": "/accounts",
+      "documentedStatuses": [
+        "201",
+        "403",
+        "409"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "201",
+        "403",
+        "409"
+      ]
+    },
+    {
+      "operationId": "getAccount",
+      "method": "GET",
+      "path": "/accounts/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "replaceAccount",
+      "method": "PUT",
+      "path": "/accounts/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "updateAccount",
+      "method": "PATCH",
+      "path": "/accounts/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "deleteAccount",
+      "method": "DELETE",
+      "path": "/accounts/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "listPortfolios",
+      "method": "GET",
+      "path": "/portfolios",
+      "documentedStatuses": [
+        "200",
+        "403"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403"
+      ]
+    },
+    {
+      "operationId": "createPortfolio",
+      "method": "POST",
+      "path": "/portfolios",
+      "documentedStatuses": [
+        "201",
+        "403",
+        "409"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "201",
+        "403",
+        "409"
+      ]
+    },
+    {
+      "operationId": "getPortfolio",
+      "method": "GET",
+      "path": "/portfolios/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "replacePortfolio",
+      "method": "PUT",
+      "path": "/portfolios/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "updatePortfolio",
+      "method": "PATCH",
+      "path": "/portfolios/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "deletePortfolio",
+      "method": "DELETE",
+      "path": "/portfolios/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "listTransactions",
+      "method": "GET",
+      "path": "/transactions",
+      "documentedStatuses": [
+        "200",
+        "403"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403"
+      ]
+    },
+    {
+      "operationId": "createTransaction",
+      "method": "POST",
+      "path": "/transactions",
+      "documentedStatuses": [
+        "201",
+        "403",
+        "409"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "201",
+        "403",
+        "409"
+      ]
+    },
+    {
+      "operationId": "getTransaction",
+      "method": "GET",
+      "path": "/transactions/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "replaceTransaction",
+      "method": "PUT",
+      "path": "/transactions/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "updateTransaction",
+      "method": "PATCH",
+      "path": "/transactions/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    },
+    {
+      "operationId": "deleteTransaction",
+      "method": "DELETE",
+      "path": "/transactions/{id}",
+      "documentedStatuses": [
+        "200",
+        "403",
+        "404"
+      ],
+      "observedStatuses": {},
+      "missingStatuses": [
+        "200",
+        "403",
+        "404"
+      ]
+    }
+  ],
+  "requestsOutsideSpec": []
+}

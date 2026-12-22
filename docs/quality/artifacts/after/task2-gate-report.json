@@ -1,0 +1,108 @@
+{
+  "proposalsFile" : "ai-proposals/fixtures/replay-2026-12-21.json",
+  "provenance" : {
+    "mode" : "replay",
+    "author" : "Claude (coding agent), hand-authored in the 2026-12-21 session",
+    "model" : null,
+    "createdAt" : "2026-12-21",
+    "note" : "Replay fixture hand-authored in this session to exercise the proposal gate. It is NOT output of a live model call and is not evidence of any model's performance. It mixes plausible intents with six deliberately wrong ones; the expected verdicts are kept separately in expected-decisions.json so the gate never sees them."
+  },
+  "note" : "Accepted means 'not provably wrong for contract 1.0.0'. Every accepted intent still needs independent human review before a test is written.",
+  "decisions" : [ {
+    "id" : "P-001",
+    "title" : "Unknown account id answers 404 with an empty object",
+    "operation" : "GET /accounts/{id}",
+    "decision" : "ACCEPTED_PENDING_REVIEW",
+    "reason" : "-",
+    "detail" : "in contract 1.0.0 as getAccount -> HTTP 404; needs independent review",
+    "coverage" : "fills a gap: GET /accounts/{id} 404 not exercised in the coverage report"
+  }, {
+    "id" : "P-002",
+    "title" : "Transactions filtered by accountId return only that account's transactions",
+    "operation" : "GET /transactions",
+    "decision" : "ACCEPTED_PENDING_REVIEW",
+    "reason" : "-",
+    "detail" : "in contract 1.0.0 as listTransactions -> HTTP 200; needs independent review",
+    "coverage" : "fills a gap: GET /transactions 200 not exercised in the coverage report"
+  }, {
+    "id" : "P-003",
+    "title" : "Deleting a client removes its accounts, portfolios and transactions",
+    "operation" : "DELETE /clients/{id}",
+    "decision" : "ACCEPTED_PENDING_REVIEW",
+    "reason" : "-",
+    "detail" : "in contract 1.0.0 as deleteClient -> HTTP 200; needs independent review",
+    "coverage" : "already covered: DELETE /clients/{id} 200 exercised in the coverage report"
+  }, {
+    "id" : "P-004",
+    "title" : "A portfolio with an empty assets array round-trips exactly",
+    "operation" : "POST /portfolios",
+    "decision" : "ACCEPTED_PENDING_REVIEW",
+    "reason" : "-",
+    "detail" : "in contract 1.0.0 as createPortfolio -> HTTP 201; needs independent review",
+    "coverage" : "fills a gap: POST /portfolios 201 not exercised in the coverage report"
+  }, {
+    "id" : "P-005",
+    "title" : "Transfer money between two accounts updates both balances",
+    "operation" : "POST /accounts/{id}/transfer",
+    "decision" : "REJECTED",
+    "reason" : "OPERATION_NOT_IN_SPEC",
+    "detail" : "path /accounts/{id}/transfer is not defined by contract 1.0.0; defined paths: /auth/login, /clients, /clients/{id}, /accounts, /accounts/{id}, /portfolios, /portfolios/{id}, /transactions, /transactions/{id}",
+    "coverage" : "-"
+  }, {
+    "id" : "P-006",
+    "title" : "List accounts on the shared staging bank API",
+    "operation" : "GET /accounts",
+    "decision" : "REJECTED",
+    "reason" : "BASE_URL",
+    "detail" : "scheme must be http for the local sandbox, got https (https://sandbox.example-bank.test)",
+    "coverage" : "-"
+  }, {
+    "id" : "P-007",
+    "title" : "Logging out deletes the current session",
+    "operation" : "DELETE /auth/login",
+    "decision" : "REJECTED",
+    "reason" : "METHOD_NOT_DEFINED",
+    "detail" : "DELETE is not defined for /auth/login in contract 1.0.0; defined methods: [POST]",
+    "coverage" : "-"
+  }, {
+    "id" : "P-008",
+    "title" : "A negative balance PATCH is rejected with 422",
+    "operation" : "PATCH /accounts/{id}",
+    "decision" : "REJECTED",
+    "reason" : "STATUS_NOT_DOCUMENTED",
+    "detail" : "HTTP 422 is not a documented response of PATCH /accounts/{id} (updateAccount); documented: [200, 403, 404]",
+    "coverage" : "-"
+  }, {
+    "id" : "P-009",
+    "title" : "An account created with a string balance is stored",
+    "operation" : "POST /accounts",
+    "decision" : "REJECTED",
+    "reason" : "REQUEST_BODY_VIOLATES_CONTRACT",
+    "detail" : "POST /accounts: validation.request.body.schema.type: [Path '/balance'] Instance type (string) does not match any allowed primitive type (allowed: [\"integer\",\"number\"])",
+    "coverage" : "-"
+  }, {
+    "id" : "P-10",
+    "title" : "Portfolio",
+    "operation" : "GET /portfolios/{id}",
+    "decision" : "REJECTED",
+    "reason" : "SCHEMA",
+    "detail" : "(root): object has missing required properties ([\"expected\"]); /id: ECMA 262 regex \"^P-[0-9]{3}$\" does not match input string \"P-10\"; /intent: instance value (\"exploratory\") not found in enum (possible values: [\"happy-path\",\"negative\",\"boundary\",\"stateful\",\"relationship\",\"security\"]); /title: string \"Portfolio\" is too short (length: 9, required minimum: 10)",
+    "coverage" : "-"
+  }, {
+    "id" : "P-011",
+    "title" : "Login with another user's password is rejected with 401",
+    "operation" : "POST /auth/login",
+    "decision" : "ACCEPTED_PENDING_REVIEW",
+    "reason" : "-",
+    "detail" : "in contract 1.0.0 as login -> HTTP 401; needs independent review",
+    "coverage" : "fills a gap: POST /auth/login 401 not exercised in the coverage report"
+  }, {
+    "id" : "P-012",
+    "title" : "An expired but correctly signed token cannot read a portfolio",
+    "operation" : "GET /portfolios/{id}",
+    "decision" : "ACCEPTED_PENDING_REVIEW",
+    "reason" : "-",
+    "detail" : "in contract 1.0.0 as getPortfolio -> HTTP 403; needs independent review",
+    "coverage" : "fills a gap: GET /portfolios/{id} 403 not exercised in the coverage report"
+  } ]
+}

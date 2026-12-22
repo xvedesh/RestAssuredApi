@@ -24,7 +24,9 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.0.0-M5</version>
                 <configuration>
-                    <testFailureIgnore>true</testFailureIgnore>
+                    <!-- Failures must fail the build. The baseline hard-coded testFailureIgnore=true, which made
+                         `mvn test` (and `docker compose ... exit-code-from api-tests`) exit 0 with failing tests.
+                         Use -Dmaven.test.failure.ignore=true explicitly if a rerun flow needs to continue. -->
                     <suiteXmlFiles>
                         <suiteXmlFile>${testng.suite.file}</suiteXmlFile>
                     </suiteXmlFiles>
@@ -58,6 +60,14 @@
             <groupId>com.github.javafaker</groupId>
             <artifactId>javafaker</artifactId>
             <version>1.0.2</version>
+            <exclusions>
+                <!-- javafaker pulls snakeyaml 1.23 (android classifier); the OpenAPI parser needs snakeyaml 2.x.
+                     Two copies of org.yaml.snakeyaml on the classpath would break one of them. -->
+                <exclusion>
+                    <groupId>org.yaml</groupId>
+                    <artifactId>snakeyaml</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- https://mvnrepository.com/artifact/io.cucumber/cucumber-java -->
@@ -84,7 +94,26 @@
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>2.13.0</version>
+            <!-- aligned with the Jackson version of swagger-request-validator 2.46.1 (was 2.13.0) -->
+            <version>2.21.1</version>
+        </dependency>
+
+        <!-- OpenAPI contract validation of every request/response (RestAssured adapter of the Atlassian
+             swagger-request-validator). Brings swagger-parser v3 and the json-schema-validator used below. -->
+        <dependency>
+            <groupId>com.atlassian.oai</groupId>
+            <artifactId>swagger-request-validator-restassured</artifactId>
+            <version>2.46.1</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Already a transitive dependency of the validator; declared because the AI proposal gate uses it
+             directly to validate proposals against ai-proposals/schema/*.schema.json (JSON Schema draft-04). -->
+        <dependency>
+            <groupId>com.github.java-json-tools</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>2.2.14</version>
+            <scope>test</scope>
         </dependency>
 
         <dependency>

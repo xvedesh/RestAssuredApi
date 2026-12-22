@@ -1,41 +1,51 @@
 package com.api;
 
-import com.interfaces.PayLoadValidator;
-import org.json.JSONObject;
+import com.context.ScenarioContext;
+import com.data.TestData;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.utils.Json;
 
-public class TransactionAPI implements PayLoadValidator {
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * /transactions lifecycle. Each scenario owns a fresh client and account; the transaction references both
+ * (clientId + accountId), like the seeded transactions.
+ */
+public class TransactionAPI extends ResourceAPI {
+
     @Override
-    public void post() {
-
+    protected String collection() {
+        return "/transactions";
     }
 
     @Override
-    public void patch() {
-
+    protected String idPrefix() {
+        return "TXN";
     }
 
     @Override
-    public void put() {
-
+    protected Map<String, String> createParents() {
+        String clientId = Fixtures.createClient().get("id").asText();
+        String accountId = Fixtures.createAccount(clientId).get("id").asText();
+        return Map.of("clientId", clientId, "accountId", accountId);
     }
 
     @Override
-    public void delete() {
-
+    protected ObjectNode newRecord(String id, Map<String, String> parents) {
+        return TestData.transaction(id, parents.get("clientId"), parents.get("accountId"));
     }
 
     @Override
-    public JSONObject get() {
-        return null;
+    protected ObjectNode replacement(ObjectNode current, Map<String, String> parents) {
+        return TestData.transaction(current.get("id").asText(), parents.get("clientId"), parents.get("accountId"));
     }
 
     @Override
-    public void validatePayload(JSONObject payload) {
-
-    }
-
-    @Override
-    public void validateDeletion() {
-
+    protected ObjectNode patchDelta(ObjectNode current) {
+        Random r = ScenarioContext.get().random();
+        return Json.object()
+                .put("amount", TestData.money(r, 75_000))
+                .put("type", TestData.pick(r, TestData.TRANSACTION_TYPES));
     }
 }

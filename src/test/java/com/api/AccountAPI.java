@@ -1,41 +1,45 @@
 package com.api;
 
-import com.interfaces.PayLoadValidator;
-import org.json.JSONObject;
+import com.context.ScenarioContext;
+import com.data.TestData;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
-public class AccountAPI implements PayLoadValidator {
+import java.util.Map;
+import java.util.Random;
+
+/** /accounts lifecycle. Each scenario owns a fresh parent client (accounts reference clientId). */
+public class AccountAPI extends ResourceAPI {
+
     @Override
-    public void post() {
-
+    protected String collection() {
+        return "/accounts";
     }
 
     @Override
-    public void patch() {
-
+    protected String idPrefix() {
+        return "ACC";
     }
 
     @Override
-    public void put() {
-
+    protected Map<String, String> createParents() {
+        return Map.of("clientId", Fixtures.createClient().get("id").asText());
     }
 
     @Override
-    public void delete() {
-
+    protected ObjectNode newRecord(String id, Map<String, String> parents) {
+        return TestData.account(id, parents.get("clientId"));
     }
 
     @Override
-    public JSONObject get() {
-        return null;
+    protected ObjectNode replacement(ObjectNode current, Map<String, String> parents) {
+        return TestData.account(current.get("id").asText(), parents.get("clientId"));
     }
 
     @Override
-    public void validatePayload(JSONObject payload) {
-
-    }
-
-    @Override
-    public void validateDeletion() {
-
+    protected ObjectNode patchDelta(ObjectNode current) {
+        Random r = ScenarioContext.get().random();
+        return com.utils.Json.object()
+                .put("balance", TestData.money(r, 2_000_000))
+                .put("type", TestData.pick(r, TestData.ACCOUNT_TYPES));
     }
 }

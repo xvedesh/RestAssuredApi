@@ -1,0 +1,42 @@
+# Task 2 final runs (local)
+
+## Normal run, Java 18
+
+================ run-suite summary ================
+mode            : normal
+sandbox         : http://localhost:3200 (in-memory DB, started and stopped by this script)
+seed            : 20261221
+TestNG results  : total=92 passed=91 failed=0 skipped=0 ignored=1 (excluded by the suite file, e.g. opt-in tests)
+contract        : operations 25/25, documented responses 70/70, requests 445, outside spec 0, violations 0
+leftover records: none (every created record was cleaned up)
+maven exit code : 0
+RESULT: PASS
+
+## Normal run, JDK 11.0.12
+
+================ run-suite summary ================
+mode            : normal
+sandbox         : http://localhost:3200 (in-memory DB, started and stopped by this script)
+seed            : 20261221
+TestNG results  : total=92 passed=91 failed=0 skipped=0 ignored=1 (excluded by the suite file, e.g. opt-in tests)
+contract        : operations 25/25, documented responses 70/70, requests 445, outside spec 0, violations 0
+leftover records: none (every created record was cleaned up)
+maven exit code : 0
+RESULT: PASS
+
+## Controlled failing run: --drift account-balance-string (exit 1)
+
+contract        : operations 25/25, documented responses 57/70, requests 274, outside spec 0, violations 27
+contract violations (3 distinct):
+  GET /accounts/{id} (getAccount) -> HTTP 200  [8x]
+      /balance: expected type number, actual string "890000.00"
+  POST /accounts (createAccount) -> HTTP 201  [18x]
+      /balance: expected type number, actual string "554340.72"
+  GET /accounts (listAccounts) -> HTTP 200  [1x]
+      /0/balance: expected type number, actual string "890000.00"
+      /1/balance: expected type number, actual string "50000.00"
+      /2/balance: expected type number, actual string "350000.00"
+      /3/balance: expected type number, actual string "60000.00"
+leftover records: none (every created record was cleaned up)
+maven exit code : 1
+RESULT: FAIL (maven exit code 1; 27 failed test(s); 27 contract violation(s), cleanup included)

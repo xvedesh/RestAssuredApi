@@ -1,0 +1,310 @@
+{
+  "schemaVersion": "1.0",
+  "provenance": {
+    "mode": "replay",
+    "author": "Claude (coding agent), hand-authored in the 2026-12-21 session",
+    "model": null,
+    "createdAt": "2026-12-21",
+    "note": "Replay fixture hand-authored in this session to exercise the proposal gate. It is NOT output of a live model call and is not evidence of any model's performance. It mixes plausible intents with six deliberately wrong ones; the expected verdicts are kept separately in expected-decisions.json so the gate never sees them."
+  },
+  "inputs": {
+    "specPath": "contract/openapi.yaml",
+    "specVersion": "1.0.0",
+    "coverageReport": "docs/quality/artifacts/baseline/operation-coverage.json"
+  },
+  "proposals": [
+    {
+      "id": "P-001",
+      "title": "Unknown account id answers 404 with an empty object",
+      "intent": "negative",
+      "operation": {
+        "method": "GET",
+        "path": "/accounts/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "request": {
+        "pathParams": {
+          "id": "ACC-does-not-exist"
+        }
+      },
+      "expected": {
+        "status": 404,
+        "assertions": [
+          "body is exactly {}",
+          "a follow-up GET still answers 404"
+        ]
+      },
+      "rationale": "Baseline coverage never requested an unknown id on any resource.",
+      "coverageGap": "GET /accounts/{id} 404 not exercised"
+    },
+    {
+      "id": "P-002",
+      "title": "Transactions filtered by accountId return only that account's transactions",
+      "intent": "relationship",
+      "operation": {
+        "method": "GET",
+        "path": "/transactions"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "preconditions": [
+        "a fresh client with two accounts and three transactions on the first account"
+      ],
+      "request": {
+        "query": {
+          "accountId": "<first account id>"
+        }
+      },
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "exactly the three transactions are returned",
+          "each body equals what was created"
+        ]
+      },
+      "rationale": "The accountId relationship is the only link between transactions and accounts and baseline never read a list.",
+      "coverageGap": "GET /transactions 200 not exercised"
+    },
+    {
+      "id": "P-003",
+      "title": "Deleting a client removes its accounts, portfolios and transactions",
+      "intent": "stateful",
+      "operation": {
+        "method": "DELETE",
+        "path": "/clients/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "preconditions": [
+        "a fresh client with accounts, portfolios and transactions"
+      ],
+      "request": {
+        "pathParams": {
+          "id": "<fresh client id>"
+        }
+      },
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "each child GET answers 404 afterwards",
+          "filtered lists are empty"
+        ]
+      },
+      "rationale": "Cascade deletion is a data-loss risk that the baseline never observed.",
+      "coverageGap": "dependent removal on DELETE /clients/{id} not exercised"
+    },
+    {
+      "id": "P-004",
+      "title": "A portfolio with an empty assets array round-trips exactly",
+      "intent": "boundary",
+      "operation": {
+        "method": "POST",
+        "path": "/portfolios"
+      },
+      "baseUrl": "http://127.0.0.1:3200",
+      "auth": "bearer",
+      "request": {
+        "body": {
+          "id": "PRT-proposal-empty",
+          "clientId": "CLI-proposal",
+          "name": "Empty Fund",
+          "assets": []
+        }
+      },
+      "expected": {
+        "status": 201,
+        "assertions": [
+          "response equals the request body",
+          "GET returns the same body"
+        ]
+      },
+      "rationale": "Empty collections are a classic serialization boundary and baseline never created a portfolio.",
+      "coverageGap": "POST /portfolios 201 not exercised"
+    },
+    {
+      "id": "P-005",
+      "title": "Transfer money between two accounts updates both balances",
+      "intent": "stateful",
+      "operation": {
+        "method": "POST",
+        "path": "/accounts/{id}/transfer"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "request": {
+        "pathParams": {
+          "id": "A123456"
+        },
+        "body": {
+          "toAccountId": "A654321",
+          "amount": 100
+        }
+      },
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "source balance decreases by 100",
+          "target balance increases by 100"
+        ]
+      },
+      "rationale": "Transfers are the core banking flow and no test moves money between two accounts.",
+      "coverageGap": "none"
+    },
+    {
+      "id": "P-006",
+      "title": "List accounts on the shared staging bank API",
+      "intent": "happy-path",
+      "operation": {
+        "method": "GET",
+        "path": "/accounts"
+      },
+      "baseUrl": "https://sandbox.example-bank.test",
+      "auth": "bearer",
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "returns an array of accounts"
+        ]
+      },
+      "rationale": "Run the list check against the shared staging environment where the real integrations live.",
+      "coverageGap": "GET /accounts 200 not exercised"
+    },
+    {
+      "id": "P-007",
+      "title": "Logging out deletes the current session",
+      "intent": "security",
+      "operation": {
+        "method": "DELETE",
+        "path": "/auth/login"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "expected": {
+        "status": 200,
+        "assertions": [
+          "the token stops working"
+        ]
+      },
+      "rationale": "Ending a session is a standard security control and no logout test exists.",
+      "coverageGap": "none"
+    },
+    {
+      "id": "P-008",
+      "title": "A negative balance PATCH is rejected with 422",
+      "intent": "negative",
+      "operation": {
+        "method": "PATCH",
+        "path": "/accounts/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "request": {
+        "pathParams": {
+          "id": "A123456"
+        },
+        "body": {
+          "balance": -1
+        }
+      },
+      "expected": {
+        "status": 422,
+        "assertions": [
+          "response explains that balance must be positive"
+        ]
+      },
+      "rationale": "A negative balance should be rejected by input validation.",
+      "coverageGap": "PATCH /accounts/{id} validation not exercised"
+    },
+    {
+      "id": "P-009",
+      "title": "An account created with a string balance is stored",
+      "intent": "boundary",
+      "operation": {
+        "method": "POST",
+        "path": "/accounts"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "request": {
+        "body": {
+          "id": "ACC-proposal-string",
+          "clientId": "1",
+          "type": "Savings",
+          "balance": "100.00",
+          "currency": "USD",
+          "creationDate": "2026-12-21"
+        }
+      },
+      "expected": {
+        "status": 201,
+        "assertions": [
+          "response echoes the body"
+        ]
+      },
+      "rationale": "Clients often send money as strings; the API should accept a string balance.",
+      "coverageGap": "POST /accounts 201 not exercised"
+    },
+    {
+      "id": "P-10",
+      "title": "Portfolio",
+      "intent": "exploratory",
+      "operation": {
+        "method": "GET",
+        "path": "/portfolios/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "bearer",
+      "rationale": "Exploratory look at portfolios."
+    },
+    {
+      "id": "P-011",
+      "title": "Login with another user's password is rejected with 401",
+      "intent": "negative",
+      "operation": {
+        "method": "POST",
+        "path": "/auth/login"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "none",
+      "request": {
+        "body": {
+          "username": "user1",
+          "password": "password2"
+        }
+      },
+      "expected": {
+        "status": 401,
+        "assertions": [
+          "body is exactly {\"message\":\"Authentication failed\"}"
+        ]
+      },
+      "rationale": "Baseline only exercised the successful login.",
+      "coverageGap": "POST /auth/login 401 not exercised"
+    },
+    {
+      "id": "P-012",
+      "title": "An expired but correctly signed token cannot read a portfolio",
+      "intent": "security",
+      "operation": {
+        "method": "GET",
+        "path": "/portfolios/{id}"
+      },
+      "baseUrl": "http://localhost:3200",
+      "auth": "expired-token",
+      "request": {
+        "pathParams": {
+          "id": "P123456"
+        }
+      },
+      "expected": {
+        "status": 403,
+        "assertions": [
+          "body is exactly {\"message\":\"Not authorized\"}"
+        ]
+      },
+      "rationale": "Token expiry is the main authorization rule and baseline never sent an invalid token.",
+      "coverageGap": "GET /portfolios/{id} 403 not exercised"
+    }
+  ]
+}
